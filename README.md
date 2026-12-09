@@ -5,6 +5,10 @@
 
 > **Note:** This repository is a **hackathon prototype** under active construction. External integrations that are not yet connected to live networks (such as the ONDC Beckn sandbox / mock BPP and local demo channels) are explicitly labelled as mocks.
 
+## Design
+
+[Figma file: HS-Dev](https://www.figma.com/design/ROjqKIMjEyHnf4N363GSx2/HS-Dev?node-id=2-6) holds the brand guidelines and the screens for the website, buyer, artisan and admin sides. [docs/SCREENS.md](docs/SCREENS.md) maps each screen to its frame.
+
 ## Quick start
 
 ```bash
