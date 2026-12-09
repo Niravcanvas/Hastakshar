@@ -146,13 +146,10 @@ describe("State illustrations for the four specified states", () => {
   });
 
   describe("404 page not found (clumsy.svg)", () => {
-    it("renders clumsy.svg, honest copy, and a single link home on root not-found", () => {
+    it("renders clumsy.svg, honest copy, and a link to the shop on root not-found", () => {
       const { container } = render(<NotFound />);
-      expect(screen.getByRole("heading", { name: "Page not found" })).toBeTruthy();
-      expect(screen.getByText("This page does not exist or may have moved.")).toBeTruthy();
-      const links = screen.getAllByRole("link");
-      expect(links).toHaveLength(1);
-      expect(links[0].getAttribute("href")).toBe("/");
+      expect(screen.getByRole("heading", { name: "This page is not here" })).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Go to the shop" }).getAttribute("href")).toBe("/shop");
       expectDecorativeArt(container, "clumsy.svg");
     });
 
