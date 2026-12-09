@@ -248,35 +248,29 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Dark ink section: Haan ya na */}
-      <section className="bg-neutral-ink text-neutral-canvas py-16 lg:py-24 editorial-reveal">
-        <div className="max-w-[1200px] mx-auto px-5 lg:px-8 grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-16">
-          <div className="lg:col-span-6 space-y-4">
-            <h2
-              lang="hi"
-              className="text-[40px] sm:text-[52px] font-semibold leading-tight tracking-tight text-neutral-canvas"
-            >
-              हाँ या ना?
-            </h2>
-            <p className="text-lg sm:text-xl font-medium text-neutral-canvas">
+      {/* Haan or na */}
+      <section className="bg-neutral-surface border-y border-neutral-line py-14 lg:py-24 editorial-reveal">
+        <div className="max-w-[1200px] mx-auto px-5 lg:px-8 grid grid-cols-1 lg:grid-cols-12 items-start gap-10 lg:gap-16">
+          <div className="lg:col-span-5 space-y-4">
+            <h2 className="text-[26px] sm:text-[32px] lg:text-[40px] font-semibold leading-[1.15] tracking-tight text-neutral-ink">
               Nothing happens without your haan.
-            </p>
-            <p className="text-base text-neutral-line-strong leading-relaxed max-w-md">
+            </h2>
+            <p className="text-base text-neutral-body leading-relaxed max-w-md">
               A price, a listing, a bulk deal: each one is read aloud and waits for you. Silence is
               never taken as yes.
             </p>
           </div>
 
-          <div className="lg:col-span-6">
+          <div className="lg:col-span-7">
             <div
               aria-label="Example price proposal"
-              className="rounded border border-neutral-line bg-neutral-canvas text-neutral-ink p-6 sm:p-8 space-y-5"
+              className="border-t border-neutral-ink pt-6 space-y-5"
             >
               <div className="text-[13px] text-neutral-muted">Example · price proposal</div>
-              <p lang="hi" className="text-lg font-medium text-neutral-ink leading-relaxed">
+              <p lang="hi" className="text-[22px] sm:text-[28px] font-semibold text-neutral-ink leading-snug text-balance">
                 आपकी लागत ₹1,450 है। सुझाई गई कीमत ₹2,600 है। हाँ या ना?
               </p>
-              <p className="text-[13px] text-neutral-muted">
+              <p className="text-sm text-neutral-muted">
                 Your cost floor is ₹1,450. Suggested price ₹2,600. Yes or no?
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
