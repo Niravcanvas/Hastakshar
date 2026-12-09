@@ -2,7 +2,7 @@
 
 https://www.figma.com/design/ROjqKIMjEyHnf4N363GSx2/HS-Dev · file key `ROjqKIMjEyHnf4N363GSx2`
 
-Built 2026-12-09. Pages carry no numbers; four pages only.
+Built 2026-12-09. Pages carry no numbers.
 
 ## Pages
 
@@ -12,6 +12,9 @@ Built 2026-12-09. Pages carry no numbers; four pages only.
 | Design system | Brand (mark, neutrals, thread ramps, status, samples, rules), Icons (52 Lucide components, decision states, agent glyphs), Components |
 | Architecture & Flows | System layers, one turn, piece lifecycle, approval gate, core tables; demo spine A/B/C |
 | Screens | Artisan PWA, buyer storefront, story card, admin console, one frame each with its brief |
+| Illustration | Wordmarks and the Open Doodles set |
+| Brand guidelines | Ten 1440×900 sheets and the photo library |
+| Digital assets | 25 export frames named `asset/<name>` |
 
 ## Tokens
 

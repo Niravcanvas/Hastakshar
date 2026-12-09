@@ -87,3 +87,10 @@ Lucide (ISC licence), 24 px grid, stroke 1.75 (1.5 at 16 and 20 px), round caps 
 - Wordmark: plain solid ink (`apps/web/public/brand/wordmark.svg`). No texture or colour.
 - Multi-script wordmark (`wordmark-multiscript.svg`): Latin plus the name written in Devanagari, Bengali, Gujarati, Gurmukhi, Odia, Tamil, Telugu, Kannada and Malayalam. For brand and about surfaces, at least 480 px wide. The spellings need a native-reader check before public use.
 - Illustration: Open Doodles (CC0) only on 403, 404, "no pieces yet" and empty shop. One per screen, at most 240 px wide, decorative. Never on talk, proposal, Haan/Na, price, photo or product screens.
+
+## Photography and digital assets
+
+- Real hands, real tools, natural light; the maker looks at the work. Colour comes from the material, never a filter.
+- Product pixels are never generated, retouched or recoloured. Stock photos are mood only: no names, places or claims, and never in a listing or story card.
+- Four layouts: full photo with a dark fade, split, framed, type only. Margin 8% of the short side; one headline, one action.
+- Kit: `brand/` (guidelines PDF, exports, photos) and Figma pages **Brand guidelines** and **Digital assets**.
