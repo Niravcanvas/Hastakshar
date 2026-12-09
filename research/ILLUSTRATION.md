@@ -37,4 +37,4 @@ Do it with code so it stays crisp, accessible text and tiny:
 
 ## Decision (owner, 2026-12-10)
 
-Use Open Doodles (CC0) for illustrations; no image generation. The scripted crayon pictures were rejected and removed; only the crayon wordmark remains from `tools/brand/crayon.py`. This replaces the recommendations above. Not yet used by any screen.
+Use Open Doodles (CC0) for illustrations; no image generation. The scripted crayon pictures were rejected and removed; the wordmark is the Google Sans Flex shape with a light crayon grain, exported from Figma (the generator script is gone). This replaces the recommendations above. Not yet used by any screen.
