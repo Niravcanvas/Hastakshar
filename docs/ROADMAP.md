@@ -4,6 +4,19 @@ How we get from today's skeleton to a real, working prototype. Anyone can pick u
 
 Last updated: 2026-12-10. Deadline: **unknown** (open question), so milestones are ordered by dependency, not by date. Add dates here once the hackathon deadline is known.
 
+## Target: TRL 7
+
+Set by the owner on 2026-12-10: real artisans using a deployed build for real pieces. Claim only the level that can be shown.
+
+| Level | Proof needed | Status on 2026-12-10 |
+| --- | --- | --- |
+| 4 | Parts work together on a developer machine | In progress: sign-in, profile setup and photo upload verified in the browser against local Postgres, Redis and versitygw |
+| 5 | Voice turn, approval, price and listing work with live Groq and Sarvam | Blocked on keys (**K**) |
+| 6 | The same, deployed, on real phones, Hindi and Marathi checked by speakers | Needs hosting (**H**) |
+| 7 | 2 to 5 artisans use it for real pieces, with records of what happened | Needs pilot artisans and a real OTP provider (**H**, **K**) |
+
+Known gaps from the 2026-12-10 walkthrough: orders and inquiries routes answer 501; public inquiry and checkout routes are missing; most admin console routes are missing; without AI keys the Talk screen says it did not understand instead of saying the AI is not connected.
+
 ## Ground rules
 
 1. **No dummy data in product paths.** Pages and routes read from the API and the database. When there is nothing yet, they show an honest empty state ("No pieces yet. Press the mic and tell me about one."). Test doubles live only in `tests/`. Fixtures for local development live only in `apps/api/scripts/dev_fixtures.py`, run by `make seed-dev`, refuse to run unless `APP_ENV=development`, and mark every row `is_fixture = true`. The admin console can hide fixtures.
@@ -32,9 +45,9 @@ Last updated: 2026-12-10. Deadline: **unknown** (open question), so milestones a
 Goal: a person can sign in, create a piece, upload a photo, and see it back. Nothing hard-coded.
 
 - [ ] **Services layer** (`apps/api/app/services/`): `llm` (Groq), `speech` (Sarvam STT/TTS with Groq Whisper fallback), `storage` (S3 presigned upload and read), `otp` (provider interface + `DEMO_MODE` implementation), each behind a Protocol, each with tests using `httpx.MockTransport` (spec: AGENTS_SPEC §1)
-- [ ] **Auth and sessions**: phone OTP, Redis sessions with expiry and rate limits, `artisan_id` resolved once per request (API §Auth)
+- [x] **Auth and sessions**: phone OTP, Redis sessions with expiry and rate limits, `artisan_id` resolved once per request (API §Auth)
 - [ ] **Core routes**: `/me`, pieces CRUD, upload URLs, comparables import, health (API §Routes)
-- [ ] **Migration 0003**: `is_fixture` flags, `comparables` provenance columns (`source_url`, `observed_at`, `imported_by`), `state_wages` config table, `otp_challenges`
+- [x] **Migration 0003**: `is_fixture` flags, `comparables` provenance columns (`source_url`, `observed_at`, `imported_by`), `state_wages` config table, `otp_challenges`
 - [ ] **Web wired to the API**: typed client, auth flow, every screen reads real data with loading, empty and error states; all hard-coded demo content removed
 - [ ] **Dev fixtures** script (`make seed-dev`, development only, labelled)
 - Exit: sign in on a phone, create a piece, upload a photo, reload and see it; `grep -r "Demo data" apps/web/src` returns nothing.

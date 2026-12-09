@@ -3,10 +3,11 @@ from typing import Any
 from fastapi import FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.config import get_settings, validate_settings
+from app.config import get_settings, validate_settings, web_origins
 from app.routes import ALL_ROUTERS
 
 _STATUS_ERROR_CODES: dict[int, str] = {
@@ -25,8 +26,16 @@ _STATUS_ERROR_CODES: dict[int, str] = {
 
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
-    validate_settings(get_settings())
+    settings = get_settings()
+    validate_settings(settings)
     application = FastAPI(title="Hastakshar API", version="0.1.0")
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=web_origins(settings),
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+        expose_headers=["Retry-After"],
+    )
 
     @application.exception_handler(StarletteHTTPException)
     async def http_exception_handler(

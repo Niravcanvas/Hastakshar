@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     admin_phones: Annotated[set[str], NoDecode] = Field(default_factory=set)
     session_ttl_seconds: int = 86400
     next_public_api_url: str = "http://localhost:8000"
+    web_origin: str = "http://localhost:3000"
 
     @field_validator("admin_phones", mode="before")
     @classmethod
@@ -64,8 +65,15 @@ class Settings(BaseSettings):
         raise ValueError("admin_phones must be a comma-separated string or collection")
 
 
+def web_origins(cfg: Settings) -> list[str]:
+    """Browser origins allowed to call the API, from a comma-separated setting."""
+    return [item.strip().rstrip("/") for item in cfg.web_origin.split(",") if item.strip()]
+
+
 def validate_settings(cfg: Settings) -> None:
     """Validate security-critical settings at application startup."""
+    if "*" in web_origins(cfg):
+        raise ValueError("WEB_ORIGIN must list exact origins, not *")
     if cfg.app_env == "production":
         if cfg.demo_mode:
             raise ValueError("DEMO_MODE cannot be enabled when APP_ENV=production")
