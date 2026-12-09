@@ -9,6 +9,7 @@ from psycopg.rows import dict_row
 
 from app.db.migrate import apply_migrations
 from app.db.repos import approvals, orders, pieces, proposals, provenance, sessions
+from app.domain.approval import payload_hash
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 
@@ -150,14 +151,14 @@ def test_approvals_and_provenance_cannot_be_mutated_or_truncated(
         piece_id=piece_a["id"],
         kind="price",
         payload={"price_inr": 2600},
-        payload_hash="hash-abc",
+        payload_hash=payload_hash({"price_inr": 2600}),
         spoken_summary="Price 2600, haan?",
     )
     app_row = approvals.append(
         db_conn,
         artisan_a,
         proposal_id=prop["id"],
-        payload_hash="hash-abc",
+        payload_hash=payload_hash({"price_inr": 2600}),
         decision="HAAN",
         utterance_native="haan",
         channel="voice",
@@ -199,13 +200,24 @@ def test_set_stage_from_approved_proposal_requires_haan_and_matching_hash(
     piece_a = pieces.create(db_conn, artisan_a, title="Chanderi Sari")
     pieces.set_stage_unapproved(db_conn, artisan_a, piece_a["id"], "PRICED")
 
+    with pytest.raises(ValueError):
+        proposals.create_pending(
+            db_conn,
+            artisan_a,
+            piece_id=piece_a["id"],
+            kind="price",
+            payload={"price_inr": 4500},
+            payload_hash=payload_hash({"price_inr": 1}),
+            spoken_summary="Price 4500, haan?",
+        )
+
     prop = proposals.create_pending(
         db_conn,
         artisan_a,
         piece_id=piece_a["id"],
         kind="price",
         payload={"price_inr": 4500},
-        payload_hash="hash-4500",
+        payload_hash=payload_hash({"price_inr": 4500}),
         spoken_summary="Price 4500, haan?",
     )
 
@@ -214,11 +226,8 @@ def test_set_stage_from_approved_proposal_requires_haan_and_matching_hash(
             db_conn, artisan_a, piece_a["id"], prop["id"], "APPROVED"
         )
 
-    proposals.mark_decided(db_conn, artisan_a, prop["id"], "approved")
-    with pytest.raises(PermissionError):
-        pieces.set_stage_from_approved_proposal(
-            db_conn, artisan_a, piece_a["id"], prop["id"], "APPROVED"
-        )
+    with pytest.raises(LookupError):
+        proposals.mark_decided(db_conn, artisan_a, prop["id"], "approved")
 
     approvals.append(
         db_conn,
@@ -233,14 +242,18 @@ def test_set_stage_from_approved_proposal_requires_haan_and_matching_hash(
             db_conn, artisan_a, piece_a["id"], prop["id"], "APPROVED"
         )
 
+    with pytest.raises(LookupError):
+        proposals.mark_decided(db_conn, artisan_a, prop["id"], "approved")
+
     approvals.append(
         db_conn,
         artisan_a,
         proposal_id=prop["id"],
-        payload_hash="hash-4500",
+        payload_hash=payload_hash({"price_inr": 4500}),
         decision="HAAN",
         utterance_native="haan",
     )
+    proposals.mark_decided(db_conn, artisan_a, prop["id"], "approved")
     with pytest.raises(PermissionError):
         pieces.set_stage_from_approved_proposal(
             db_conn, artisan_b, piece_a["id"], prop["id"], "APPROVED"

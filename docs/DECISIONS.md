@@ -52,7 +52,7 @@ STT: Sarvam Saaras (22 languages) → fallback Groq `whisper-large-v3-turbo`. TT
 | API | Python FastAPI, modular (`routes/`, `agents/`, `domain/`, `db/`), pydantic models, pytest |
 | DB | PostgreSQL 16 + pgvector, SQL migrations (plain `.sql`, numbered) |
 | Cache / jobs | Redis (sessions, rate limits, a small job queue for speech) |
-| Media | S3 API: MinIO locally, Cloudflare R2 if deployed |
+| Media | S3 API: versitygw locally (MinIO images stopped being downloadable, 2026-12-10), Cloudflare R2 if deployed |
 | AI | Groq Qwen for agents; Sarvam for speech |
 | Channels | PWA first; WhatsApp Cloud API webhook (real if time, simulator otherwise); ONDC Beckn payloads + mock BPP |
 

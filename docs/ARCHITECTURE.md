@@ -23,7 +23,7 @@ Status: **draft for team review**, follows the Proposed decisions D-02 to D-09 i
 │                     · whatsapp · ondc (Beckn payloads / mock BPP)           │
 └──────┬──────────────┬──────────────┬───────────────────────────────────────┘
        ▼              ▼              ▼
-   PostgreSQL 16    Redis         S3 (MinIO / R2)
+   PostgreSQL 16    Redis         S3 (versitygw / R2)
    + pgvector       sessions,     photos, voice notes,
                     rate limits,  QR images
                     speech jobs
@@ -112,4 +112,4 @@ Agent builds the payload and `payload_hash` → API stores one pending proposal 
 
 ## 12. Local stack
 
-`web` :3000 → `api` :8000 → `db` (pgvector/pg16) :5432, `redis` :6379, `minio` :9000/9001 (bucket init by `minio-init`). `make up`, `make migrate`, `make seed`, `make verify`.
+`web` :3000 → `api` :8000 → `db` (pgvector/pg16) :5432, `redis` :6379, `storage` (versitygw) :9000 (bucket init by `storage-init`). `make up`, `make migrate`, `make seed`, `make verify`.

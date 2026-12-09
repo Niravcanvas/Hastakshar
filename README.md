@@ -21,13 +21,13 @@ make verify
 
 - API health check: `http://localhost:8000/healthz`
 - Web app: `http://localhost:3000`
-- MinIO console: `http://localhost:9001`
+- Object storage (S3 API, versitygw): `http://localhost:9000`
 
 ## Repository layout
 
 ```text
 ├── Makefile                  # up, down, migrate, seed, dev, test, verify
-├── compose.yaml              # db (pgvector), redis, minio (+ bucket init), api, web
+├── compose.yaml              # db (pgvector), redis, storage (+ bucket init), api, web
 ├── .env.example              # Environment template (no secrets)
 ├── infra/                    # Multi-stage Dockerfiles for api and web
 ├── apps/

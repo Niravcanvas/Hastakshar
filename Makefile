@@ -7,7 +7,7 @@ down:
 	docker compose down
 
 migrate:
-	cd apps/api && uv run python -m app.db.migrate
+	cd apps/api && uv run --env-file ../../.env python -m app.db.migrate
 
 seed:
 	@echo "Production seeding is not needed; use 'make seed-dev' for local development fixtures."
@@ -17,7 +17,7 @@ seed-dev:
 
 dev:
 	trap 'kill 0' EXIT INT TERM; \
-	(cd apps/api && uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000) & \
+	(cd apps/api && uv run uvicorn app.main:app --env-file ../../.env --reload --host 0.0.0.0 --port 8000) & \
 	(cd apps/web && npm run dev) & \
 	wait
 
