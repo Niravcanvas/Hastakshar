@@ -5,7 +5,7 @@ import { LinkButton } from "@/components/Button";
 import { PublicSiteShell } from "@/components/site/PublicSiteShell";
 
 export const metadata: Metadata = {
-  title: "Your craft. Your words. Your price.",
+  title: { absolute: "hastakshar · Your craft. Your words. Your price." },
   description:
     "Tell Hastakshar about a piece in your own language. It writes the listing, works out a price that covers your costs, and does nothing until you say haan.",
 };
