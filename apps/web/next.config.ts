@@ -10,7 +10,7 @@ function extractOrigin(raw?: string): string | undefined {
 }
 
 const isDev = process.env.NODE_ENV === "development";
-const apiOrigin = extractOrigin(process.env.NEXT_PUBLIC_API_URL);
+const apiOrigin = extractOrigin(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000");
 const storageOrigin = extractOrigin(process.env.NEXT_PUBLIC_STORAGE_ORIGIN);
 const devOrigins = isDev ? ["http://localhost:8000", "http://localhost:9000"] : [];
 

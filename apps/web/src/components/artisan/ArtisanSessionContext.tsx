@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
@@ -47,6 +48,15 @@ export interface ArtisanSessionContextValue {
   subscribeFlushedTurns: (listener: FlushedTurnListener) => () => void;
 }
 
+function subscribeOnline(onChange: () => void) {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+}
+
 const ArtisanSessionContext = createContext<ArtisanSessionContextValue | null>(null);
 
 export function ArtisanSessionProvider({ children }: { children: ReactNode }) {
@@ -56,8 +66,10 @@ export function ArtisanSessionProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | Error | null>(null);
   const [queueCount, setQueueCount] = useState(0);
-  const [online, setOnline] = useState(() =>
-    typeof navigator !== "undefined" ? navigator.onLine : true
+  const online = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true
   );
   const flushedListenersRef = useRef(new Set<FlushedTurnListener>());
 
@@ -141,16 +153,11 @@ export function ArtisanSessionProvider({ children }: { children: ReactNode }) {
     void getQueueCount().then(setQueueCount).catch(() => {});
 
     const handleOnline = () => {
-      setOnline(true);
       void flushQueueNow();
-    };
-    const handleOffline = () => {
-      setOnline(false);
     };
 
     if (typeof window !== "undefined") {
       window.addEventListener("online", handleOnline);
-      window.addEventListener("offline", handleOffline);
     }
     if (typeof navigator !== "undefined" && navigator.onLine && getSessionToken()) {
       void flushQueueNow();
@@ -160,7 +167,6 @@ export function ArtisanSessionProvider({ children }: { children: ReactNode }) {
       unsubscribe();
       if (typeof window !== "undefined") {
         window.removeEventListener("online", handleOnline);
-        window.removeEventListener("offline", handleOffline);
       }
     };
   }, [flushQueueNow]);
