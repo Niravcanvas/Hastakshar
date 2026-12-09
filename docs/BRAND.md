@@ -81,3 +81,9 @@ Lucide (ISC licence), 24 px grid, stroke 1.75 (1.5 at 16 and 20 px), round caps 
 - Every proposal is a card that matches exactly what is read aloud (price, qty, deadline).
 - Touch targets at least 48 px; one-handed at 360 px width; offline pill "Saved on phone · will send".
 - Body text at least 18 px, contrast at least 7:1.
+
+## Wordmarks and illustration
+
+- Wordmark: plain solid ink (`apps/web/public/brand/wordmark.svg`). No texture or colour.
+- Multi-script wordmark (`wordmark-multiscript.svg`): Latin plus the name written in Devanagari, Bengali, Gujarati, Gurmukhi, Odia, Tamil, Telugu, Kannada and Malayalam. For brand and about surfaces, at least 480 px wide. The spellings need a native-reader check before public use.
+- Illustration: Open Doodles (CC0) only on 403, 404, "no pieces yet" and empty shop. One per screen, at most 240 px wide, decorative. Never on talk, proposal, Haan/Na, price, photo or product screens.

@@ -37,4 +37,4 @@ Do it with code so it stays crisp, accessible text and tiny:
 
 ## Decision (owner, 2026-12-10)
 
-Use Open Doodles (CC0) for illustrations; no image generation. The scripted crayon pictures were rejected and removed; the wordmark is the Google Sans Flex shape with a soft powder texture in black (no colour, no crayon streaks), exported from Figma (the generator script is gone). This replaces the recommendations above. Not yet used by any screen.
+Use Open Doodles (CC0) for illustrations; no image generation. The scripted crayon pictures were rejected and removed; the wordmark is plain solid Google Sans Flex (textures were tried and rejected). This replaces the recommendations above. Placements are listed in `docs/BRAND.md`.
