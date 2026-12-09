@@ -1,70 +1,66 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
-import { Button, LinkButton } from "@/components/Button";
-import type { ApprovalStatus } from "@/components/StatusPill";
-import { ApiError, listAdminApprovals, type AdminApproval } from "@/lib/api";
-import { hasSession, setUnauthorizedRedirectHandler, subscribeSession } from "@/lib/session";
-import { cn } from "@/lib/utils";
-import { AdminForbiddenState } from "./AdminForbiddenState";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { listAdminApprovals, type AdminApproval } from "@/lib/api/admin";
+import { formatTimeShort } from "@/lib/format";
 import { ApprovalsTable, mapApprovalDecision } from "./ApprovalsTable";
+import {
+  AdminFilterTabs,
+  AdminKeyValueList,
+  AdminSearchInput,
+  AdminStateGate,
+  classifyAdminError,
+  useAdminAuthRedirect,
+  type AdminLoadStatus,
+} from "./AdminUI";
 
-type FilterOption = "all" | ApprovalStatus;
+type FilterOption = "all" | "haan" | "na" | "unclear" | "voice" | "button";
 
-const FILTERS: { id: FilterOption; label: string }[] = [
+const FILTERS: readonly { id: FilterOption; label: string }[] = [
   { id: "all", label: "All" },
   { id: "haan", label: "Haan" },
   { id: "na", label: "Na" },
-  { id: "waiting", label: "Unclear / Waiting" },
+  { id: "unclear", label: "Unclear" },
+  { id: "voice", label: "Voice" },
+  { id: "button", label: "Button" },
 ];
 
-export function ApprovalsLogClient() {
-  const router = useRouter();
-  const hasToken = useSyncExternalStore(subscribeSession, hasSession, () => false);
-  const [filter, setFilter] = useState<FilterOption>("all");
-  const [items, setItems] = useState<AdminApproval[]>([]);
-  const [status, setStatus] = useState<
-    "loading" | "ready" | "forbidden" | "unavailable" | "error"
-  >("loading");
-  const [errorMsg, setErrorMsg] = useState("");
+function formatTerms(row: AdminApproval): string {
+  const parts: string[] = [];
+  if (row.payload) {
+    for (const [key, val] of Object.entries(row.payload)) {
+      parts.push(`${key} ${String(val)}`);
+    }
+  }
+  if (row.piece_title) {
+    parts.push(`piece ${row.piece_title}`);
+  }
+  return parts.join(" · ") || row.kind || row.proposal_id;
+}
 
-  useEffect(() => {
-    setUnauthorizedRedirectHandler((path) => {
-      router.replace(`${path}?next=/admin/approvals`);
-    });
-    return () => {
-      setUnauthorizedRedirectHandler(null);
-    };
-  }, [router]);
+export function ApprovalsLogClient() {
+  const hasToken = useAdminAuthRedirect("/admin/approvals");
+  const [filter, setFilter] = useState<FilterOption>("all");
+  const [search, setSearch] = useState("");
+  const [items, setItems] = useState<AdminApproval[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [status, setStatus] = useState<AdminLoadStatus>("loading");
+  const [errorMsg, setErrorMsg] = useState("");
 
   const fetchApprovals = useCallback(async () => {
     try {
       const res = await listAdminApprovals({ limit: 100 });
       setItems(res.items);
+      setSelectedId((prev) =>
+        prev && res.items.some((item) => item.id === prev) ? prev : (res.items[0]?.id ?? null)
+      );
       setStatus("ready");
     } catch (err) {
-      if (err instanceof ApiError) {
-        if (err.status === 403) {
-          setStatus("forbidden");
-        } else if (err.isUnavailable || err.isNetworkError) {
-          setStatus("unavailable");
-        } else {
-          setStatus("error");
-          setErrorMsg(err.message);
-        }
-      } else {
-        setStatus("error");
-        setErrorMsg("Could not load approvals log.");
-      }
+      const classified = classifyAdminError(err, "Could not load approvals log.");
+      setStatus(classified.status);
+      setErrorMsg(classified.message);
     }
   }, []);
-
-  const loadApprovals = useCallback(async () => {
-    if (!hasToken) return;
-    setStatus("loading");
-    await fetchApprovals();
-  }, [fetchApprovals, hasToken]);
 
   useEffect(() => {
     if (!hasToken) return;
@@ -77,83 +73,119 @@ export function ApprovalsLogClient() {
     };
   }, [fetchApprovals, hasToken]);
 
-  if (!hasToken) {
-    return (
-      <div className="border border-neutral-line rounded bg-neutral-surface p-6 space-y-4">
-        <p className="text-sm text-neutral-body">
-          Sign in with an admin phone number to view approval records.
-        </p>
-        <LinkButton href="/signin?next=/admin/approvals" variant="primary">
-          Sign in
-        </LinkButton>
-      </div>
-    );
-  }
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((row) => {
+      if (filter === "haan" && mapApprovalDecision(row.decision) !== "haan") return false;
+      if (filter === "na" && mapApprovalDecision(row.decision) !== "na") return false;
+      if (filter === "unclear" && mapApprovalDecision(row.decision) !== "waiting") return false;
+      if (filter === "voice" && row.channel.toLowerCase() !== "voice") return false;
+      if (filter === "button" && row.channel.toLowerCase() !== "button") return false;
+      if (!q) return true;
+      const hay = [row.artisan_name, row.artisan_id, row.payload_hash, row.piece_title]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [filter, items, search]);
 
-  if (status === "forbidden") {
-    return <AdminForbiddenState />;
-  }
-
-  if (status === "loading") {
-    return (
-      <div className="border border-neutral-line rounded bg-neutral-surface p-6 text-sm text-neutral-muted" role="status">
-        Loading approvals log…
-      </div>
-    );
-  }
-
-  if (status === "unavailable") {
-    return (
-      <div className="border border-neutral-line rounded bg-neutral-surface p-6 space-y-3">
-        <p className="text-sm font-medium text-neutral-ink">Approvals log is not available yet.</p>
-        <Button variant="secondary" onClick={() => void loadApprovals()}>
-          Retry
-        </Button>
-      </div>
-    );
-  }
-
-  if (status === "error") {
-    return (
-      <div className="border border-status-na/30 rounded bg-status-na-tint p-6 space-y-3 text-status-na">
-        <p className="text-sm font-medium">{errorMsg}</p>
-        <Button variant="secondary" onClick={() => void loadApprovals()}>
-          Retry
-        </Button>
-      </div>
-    );
-  }
-
-  const rows =
-    filter === "all"
-      ? items
-      : items.filter((row) => mapApprovalDecision(row.decision) === filter);
+  const selected = rows.find((r) => r.id === selectedId) ?? rows[0] ?? null;
 
   return (
-    <div className="space-y-4">
-      <div role="group" aria-label="Filter approvals by decision" className="flex flex-wrap gap-2">
-        {FILTERS.map((opt) => {
-          const active = filter === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setFilter(opt.id)}
-              className={cn(
-                "inline-flex items-center min-h-[44px] px-3.5 py-1.5 rounded border text-sm font-medium transition-colors",
-                active
-                  ? "border-neutral-ink bg-neutral-sunken text-neutral-ink"
-                  : "border-neutral-line-strong bg-neutral-canvas text-neutral-body hover:border-neutral-ink hover:text-neutral-ink"
-              )}
-            >
-              {opt.label}
-            </button>
-          );
-        })}
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">
+            Approvals log
+          </h1>
+          <p className="text-sm text-neutral-muted">
+            Append only. Every haan, na and unclear reply, with the hash of the terms that were read out.
+          </p>
+        </div>
+
+        <AdminSearchInput placeholder="Maker or hash" value={search} onChange={setSearch} />
       </div>
 
-      <ApprovalsTable rows={rows} showExtraDetails />
+      <AdminStateGate
+        hasToken={hasToken}
+        nextPath="/admin/approvals"
+        status={status}
+        errorMessage={errorMsg}
+        unavailableMessage="Approvals log is not available yet."
+        loadingMessage="Loading approvals log…"
+        onRetry={() => {
+          setStatus("loading");
+          void fetchApprovals();
+        }}
+      >
+        <div className="space-y-4">
+          <AdminFilterTabs
+            label="Filter approvals by decision or channel"
+            options={FILTERS}
+            value={filter}
+            onChange={setFilter}
+          />
+
+          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-8 items-start">
+            <ApprovalsTable
+              rows={rows}
+              selectedId={selected?.id ?? null}
+              onSelect={(row) => setSelectedId(row.id)}
+            />
+
+            {selected ? (
+              <aside aria-labelledby="selected-approval-heading" className="space-y-3">
+                <h2
+                  id="selected-approval-heading"
+                  className="text-base font-semibold text-neutral-ink"
+                >
+                  Selected: {formatTimeShort(selected.created_at)}
+                </h2>
+                <AdminKeyValueList
+                  rows={[
+                    {
+                      label: "Read out",
+                      value: selected.spoken_summary || "—",
+                    },
+                    {
+                      label: "Maker said",
+                      value: (
+                        <span lang={selected.utterance_lang ?? undefined}>
+                          {selected.utterance_native || selected.decision}
+                        </span>
+                      ),
+                    },
+                    {
+                      label: "Terms",
+                      value: formatTerms(selected),
+                    },
+                    {
+                      label: "Hash read out",
+                      value: (
+                        <span className="font-mono text-[13px]">
+                          {selected.payload_hash.slice(0, 8)}…
+                        </span>
+                      ),
+                    },
+                    {
+                      label: "Hash executed",
+                      value:
+                        selected.proposal_status?.toLowerCase() === "approved"
+                          ? `${selected.payload_hash.slice(0, 8)}… matches`
+                          : "—",
+                    },
+                    {
+                      label: "Channel",
+                      value: selected.channel,
+                    },
+                  ]}
+                />
+              </aside>
+            ) : null}
+          </div>
+        </div>
+      </AdminStateGate>
     </div>
   );
 }

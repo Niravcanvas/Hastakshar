@@ -8,24 +8,26 @@ export interface AdminForbiddenStateProps {
 }
 
 export function AdminForbiddenState({
-  title,
-  detail,
-  switchHref,
+  title = "Admin access needed",
+  detail = "Admin access required.",
+  switchHref = "/signin?next=/admin",
 }: AdminForbiddenStateProps) {
   return (
-    <div className="border border-status-na/30 rounded bg-status-na-tint p-6 space-y-4 text-center text-status-na">
-      <StateArt name="sitting" />
-      <div className="space-y-3">
-        {title ? <h2 className="text-lg font-semibold">{title}</h2> : null}
-        <p className="text-sm">{detail ?? "Admin access required."}</p>
-        {switchHref ? (
-          <div>
-            <LinkButton href={switchHref} variant="secondary">
-              Switch account
-            </LinkButton>
-          </div>
-        ) : null}
+    <div className="py-10 px-4 max-w-md space-y-5">
+      <div className="space-y-2">
+        <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">{title}</h1>
+        <p className="text-sm text-neutral-body">{detail}</p>
       </div>
+      <div className="max-w-[200px]">
+        <StateArt name="sitting" />
+      </div>
+      {switchHref ? (
+        <div>
+          <LinkButton href={switchHref} variant="secondary">
+            Switch account
+          </LinkButton>
+        </div>
+      ) : null}
     </div>
   );
 }

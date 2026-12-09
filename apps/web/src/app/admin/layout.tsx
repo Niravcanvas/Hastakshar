@@ -11,23 +11,19 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         Skip to main content
       </a>
 
-      <aside className="hidden lg:flex flex-col border-r border-neutral-line bg-neutral-canvas">
-        <div className="px-5 pt-6 pb-4 border-b border-neutral-line">
+      <aside className="hidden lg:flex flex-col border-r border-neutral-line bg-neutral-surface">
+        <div className="px-5 pt-6 pb-4">
           <Link
             href="/admin"
-            className="inline-flex items-center gap-2 min-h-[48px] text-neutral-ink font-semibold text-lg tracking-tight"
+            className="inline-flex items-center gap-2 min-h-[44px] text-neutral-ink font-semibold text-lg tracking-tight"
           >
             <BrandMark size={20} />
             <span>hastakshar</span>
           </Link>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-3 py-4">
+        <div className="flex-1 overflow-y-auto px-3 pb-6">
           <AdminNav />
-        </div>
-
-        <div className="border-t border-neutral-line px-5 py-4 text-[13px] text-neutral-muted">
-          Admin console
         </div>
       </aside>
 
@@ -43,9 +39,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
               <span>hastakshar</span>
             </Link>
           </div>
-          <span className="inline-flex items-center px-2.5 py-1 rounded border border-neutral-line bg-neutral-sunken text-[12px] font-medium text-neutral-muted">
-            Admin
-          </span>
+          <span className="text-[12px] font-medium text-neutral-muted">Admin</span>
         </header>
 
         <main id="main-content" tabIndex={-1} className="flex-1 pb-safe outline-none">
