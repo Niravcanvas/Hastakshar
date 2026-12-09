@@ -89,7 +89,11 @@ export function ApprovalsTable({
                   {row.artisan_name || row.artisan_id || "—"}
                 </th>
                 <td className="py-3 px-4 text-neutral-body">
-                  {row.proposal_summary || row.proposal_kind || row.proposal_id}
+                  {row.spoken_summary ||
+                    row.proposal_summary ||
+                    row.kind ||
+                    row.proposal_kind ||
+                    row.proposal_id}
                 </td>
                 <td className="py-3 px-4 font-mono text-[13px] text-neutral-muted whitespace-nowrap">
                   #{row.payload_hash.slice(0, 8)}

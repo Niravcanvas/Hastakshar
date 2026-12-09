@@ -133,7 +133,7 @@ export function AdminArtisansClient() {
     >
       <table className="w-full text-left border-collapse text-sm">
         <caption id="artisans-table-caption" className="visually-hidden">
-          Registered artisans, cluster, craft, locale, and approved proposals count
+          Registered artisans, cluster, craft, locale, and published / total pieces count
         </caption>
         <thead>
           <tr className="border-b border-neutral-line bg-neutral-surface text-[13px] text-neutral-muted">
@@ -150,7 +150,7 @@ export function AdminArtisansClient() {
               Language
             </th>
             <th scope="col" className="py-3 px-4 font-medium text-right">
-              Approved proposals
+              Published / pieces
             </th>
           </tr>
         </thead>
@@ -164,7 +164,9 @@ export function AdminArtisansClient() {
               <td className="py-3 px-4 text-neutral-body">{artisan.craft || "—"}</td>
               <td className="py-3 px-4 text-neutral-body">{artisan.locale}</td>
               <td className="py-3 px-4 text-right font-medium text-neutral-ink tabular-nums">
-                {artisan.approved_count ?? "—"}
+                {artisan.pieces_count !== undefined
+                  ? `${artisan.published_count ?? 0} / ${artisan.pieces_count}`
+                  : (artisan.approved_count ?? "—")}
               </td>
             </tr>
           ))}

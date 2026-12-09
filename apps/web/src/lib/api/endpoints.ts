@@ -21,6 +21,7 @@ import {
   PublicInquiryResponseSchema,
   PublicPieceSchema,
   PublicStoryResponseSchema,
+  ReadyzResponseSchema,
   TurnResponseSchema,
   UploadUrlResponseSchema,
   type AdminAgentTraceResponse,
@@ -44,6 +45,7 @@ import {
   type PublicInquiryResponse,
   type PublicPiece,
   type PublicStoryResponse,
+  type ReadyzResponse,
   type TurnResponse,
   type UploadUrlResponse,
 } from "./schemas";
@@ -96,13 +98,13 @@ export function getMe(): Promise<Artisan> {
 }
 
 export interface UpdateMePatch {
-  name_native?: string;
-  name_en?: string;
+  name_native?: string | null;
+  name_en?: string | null;
   locale?: string;
-  village?: string;
-  cluster?: string;
-  cluster_native?: string;
-  craft?: string;
+  village?: string | null;
+  cluster?: string | null;
+  cluster_native?: string | null;
+  craft?: string | null;
   looms?: number;
   days_per_piece_default?: number;
   wage_rate_inr_hr?: string;
@@ -153,10 +155,10 @@ export function getPiece(id: string): Promise<Piece> {
 }
 
 export interface UpdatePiecePatch {
-  title?: string;
+  title?: string | null;
   attributes?: Record<string, unknown>;
-  story_native?: string;
-  story_en?: string;
+  story_native?: string | null;
+  story_en?: string | null;
   craft_terms?: string[];
   cost_inputs?: Record<string, unknown>;
 }
@@ -220,8 +222,9 @@ export function getPhotoSignedUrl(
   pieceId: string,
   photoKey: string
 ): Promise<PhotoSignedUrlResponse> {
+  const encodedKey = photoKey.split("/").map(encodeURIComponent).join("/");
   return request(
-    `/pieces/${encodeURIComponent(pieceId)}/photos/${encodeURIComponent(photoKey)}/url`,
+    `/pieces/${encodeURIComponent(pieceId)}/photos/${encodedKey}/url`,
     {
       method: "GET",
       schema: PhotoSignedUrlResponseSchema,
@@ -246,8 +249,11 @@ export function postAudioTurn(params: {
   idempotencyKey?: string;
 }): Promise<TurnResponse> {
   const formData = new FormData();
-  const ext = audioExtensionForMime(params.audio.type || "audio/webm");
-  formData.append("audio", params.audio, `turn.${ext}`);
+  const audioBlob = params.audio.type
+    ? params.audio
+    : new Blob([params.audio], { type: "audio/webm" });
+  const ext = audioExtensionForMime(audioBlob.type);
+  formData.append("audio", audioBlob, `turn.${ext}`);
   formData.append("channel", params.channel ?? "pwa");
   if (params.pieceId) {
     formData.append("piece_id", params.pieceId);
@@ -502,10 +508,12 @@ export function getAdminOverview(params?: { hide_fixtures?: boolean }): Promise<
 export function listAdminApprovals(params?: {
   limit?: number;
   cursor?: string;
+  hide_fixtures?: boolean;
 }): Promise<Paginated<AdminApproval>> {
   const qs = buildQuery({
     limit: params?.limit,
     cursor: params?.cursor,
+    hide_fixtures: params?.hide_fixtures,
   });
   return request(`/admin/approvals${qs}`, {
     method: "GET",
@@ -513,8 +521,15 @@ export function listAdminApprovals(params?: {
   });
 }
 
-export function getAdminAgentTrace(turnId?: string): Promise<AdminAgentTraceResponse> {
-  const qs = buildQuery({ turn_id: turnId });
+export function getAdminAgentTrace(
+  params?: string | { turnId?: string; limit?: number; cursor?: string }
+): Promise<AdminAgentTraceResponse> {
+  const opts = typeof params === "string" ? { turnId: params } : params;
+  const qs = buildQuery({
+    turn_id: opts?.turnId,
+    limit: opts?.limit,
+    cursor: opts?.cursor,
+  });
   return request(`/admin/agent-trace${qs}`, {
     method: "GET",
     schema: AdminAgentTraceResponseSchema,
@@ -524,10 +539,12 @@ export function getAdminAgentTrace(turnId?: string): Promise<AdminAgentTraceResp
 export function listAdminArtisans(params?: {
   limit?: number;
   cursor?: string;
+  hide_fixtures?: boolean;
 }): Promise<Paginated<AdminArtisan>> {
   const qs = buildQuery({
     limit: params?.limit,
     cursor: params?.cursor,
+    hide_fixtures: params?.hide_fixtures,
   });
   return request(`/admin/artisans${qs}`, {
     method: "GET",
@@ -560,11 +577,12 @@ export function getHealthz(): Promise<HealthResponse> {
   });
 }
 
-export function getReadyz(): Promise<Record<string, unknown>> {
+export function getReadyz(): Promise<ReadyzResponse> {
   return request("/readyz", {
     method: "GET",
     prefix: "root",
     auth: false,
     skipAuthRedirect: true,
+    schema: ReadyzResponseSchema,
   });
 }

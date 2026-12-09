@@ -51,6 +51,7 @@ const ArtisanSessionContext = createContext<ArtisanSessionContextValue | null>(n
 
 export function ArtisanSessionProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const routerRef = useRef(router);
   const [artisan, setArtisan] = useState<Artisan | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | Error | null>(null);
@@ -61,19 +62,23 @@ export function ArtisanSessionProvider({ children }: { children: ReactNode }) {
   const flushedListenersRef = useRef(new Set<FlushedTurnListener>());
 
   useEffect(() => {
+    routerRef.current = router;
+  }, [router]);
+
+  useEffect(() => {
     setUnauthorizedRedirectHandler((path) => {
-      router.replace(path);
+      routerRef.current.replace(path);
     });
     return () => {
       setUnauthorizedRedirectHandler(null);
     };
-  }, [router]);
+  }, []);
 
   const fetchArtisan = useCallback(async (): Promise<Artisan | null> => {
     const token = getSessionToken();
     if (!token) {
       setLoading(false);
-      router.replace("/signin");
+      routerRef.current.replace("/signin");
       return null;
     }
 
@@ -91,7 +96,7 @@ export function ArtisanSessionProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [router]);
+  }, []);
 
   const refreshArtisan = useCallback(async (): Promise<Artisan | null> => {
     setLoading(true);
@@ -119,7 +124,7 @@ export function ArtisanSessionProvider({ children }: { children: ReactNode }) {
       if (!active) return;
       if (!getSessionToken()) {
         setLoading(false);
-        router.replace("/signin");
+        routerRef.current.replace("/signin");
         return;
       }
       void fetchArtisan();
@@ -127,7 +132,7 @@ export function ArtisanSessionProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [fetchArtisan, router]);
+  }, [fetchArtisan]);
 
   useEffect(() => {
     const unsubscribe = subscribeQueueCount((count) => {

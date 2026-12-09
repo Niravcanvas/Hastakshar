@@ -14,7 +14,9 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY apps/web/ .
 
 ARG NEXT_PUBLIC_API_URL=http://localhost:8000
+ARG NEXT_PUBLIC_STORAGE_ORIGIN=http://localhost:9000
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
+    NEXT_PUBLIC_STORAGE_ORIGIN=${NEXT_PUBLIC_STORAGE_ORIGIN} \
     NEXT_TELEMETRY_DISABLED=1
 
 RUN mkdir -p /app/public && npm run build

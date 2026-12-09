@@ -154,7 +154,7 @@ export function TalkScreen() {
       const replyEntry: ConversationEntry = {
         id: replyEntryId,
         role: "assistant",
-        textNative: res.reply.text_native,
+        textNative: res.reply.text_native ?? res.reply.text_en,
         textEn: res.reply.text_en,
         lang: res.reply.lang,
         audioUrl: res.reply.audio_url ?? null,
@@ -188,8 +188,9 @@ export function TalkScreen() {
     });
   }, [subscribeFlushedTurns, applyTurnResponse]);
 
+  const artisanId = artisan?.id;
   useEffect(() => {
-    if (!artisan) return;
+    if (!artisanId) return;
 
     let cancelled = false;
     const loadContext = async () => {
@@ -220,7 +221,7 @@ export function TalkScreen() {
     return () => {
       cancelled = true;
     };
-  }, [artisan, pieceParam]);
+  }, [artisanId, pieceParam]);
 
   const showLanguageChooser =
     languageStepActive ||

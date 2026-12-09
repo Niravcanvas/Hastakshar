@@ -12,19 +12,28 @@ function extractOrigin(raw?: string): string | undefined {
 const isDev = process.env.NODE_ENV === "development";
 const apiOrigin = extractOrigin(process.env.NEXT_PUBLIC_API_URL);
 const storageOrigin = extractOrigin(process.env.NEXT_PUBLIC_STORAGE_ORIGIN);
+const devOrigins = isDev ? ["http://localhost:8000", "http://localhost:9000"] : [];
 
-const mediaSources = [
+function uniqueSources(sources: Array<string | undefined>): string {
+  return Array.from(new Set(sources.filter((item): item is string => Boolean(item)))).join(" ");
+}
+
+const mediaSources = uniqueSources([
   "'self'",
   "blob:",
   "data:",
   storageOrigin,
   apiOrigin,
   "https:",
-]
-  .filter(Boolean)
-  .join(" ");
+  ...devOrigins,
+]);
 
-const connectSources = ["'self'", apiOrigin, storageOrigin].filter(Boolean).join(" ");
+const connectSources = uniqueSources([
+  "'self'",
+  apiOrigin,
+  storageOrigin,
+  ...devOrigins,
+]);
 
 const securityHeaders = [
   { key: "X-DNS-Prefetch-Control", value: "on" },
