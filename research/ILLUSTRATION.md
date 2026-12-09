@@ -37,4 +37,4 @@ Do it with code so it stays crisp, accessible text and tiny:
 
 ## Decision (owner, 2026-12-10)
 
-Use Open Doodles (CC0) for illustrations; no image generation. The scripted crayon pictures were rejected and removed; the wordmark is plain solid Google Sans Flex (textures were tried and rejected). This replaces the recommendations above. Placements are listed in `docs/BRAND.md`.
+Use Open Peeps (CC0) for illustrations (chosen over Open Doodles, 2026-12-10); no image generation. The scripted crayon pictures were rejected and removed; the wordmark is plain solid Google Sans Flex (textures were tried and rejected). This replaces the recommendations above. Placements are listed in `docs/BRAND.md`.
