@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "assets:manifest": "node scripts/generate-asset-manifest.mjs",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",

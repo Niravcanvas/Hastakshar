@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AmbientVideo } from "@/components/site/AmbientVideo";
 import { NewsletterSection } from "@/components/site/NewsletterSection";
 import { PublicSiteShell } from "@/components/site/PublicSiteShell";
+import { assetUrl } from "@/lib/assets";
 
 export const metadata: Metadata = {
   title: "Our story",
@@ -40,8 +41,8 @@ export default function AboutPage() {
 
         <div className="relative aspect-[4/3] lg:aspect-[5/2] w-full overflow-clip bg-neutral-surface">
           <AmbientVideo
-            src="/videos/weaving-story.mp4"
-            poster="/videos/weaving-story.jpg"
+            src={assetUrl("/videos/weaving-story.mp4")}
+            poster={assetUrl("/videos/weaving-story.jpg")}
             ariaLabel="Hands weaving red and green cloth on a wooden loom"
           />
         </div>

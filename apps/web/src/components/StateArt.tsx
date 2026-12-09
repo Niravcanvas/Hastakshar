@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { assetUrl } from "@/lib/assets";
 import { cn } from "@/lib/utils";
 
 export type StateArtName = "sitting" | "clumsy" | "unboxing" | "plant";
@@ -11,7 +12,7 @@ export interface StateArtProps {
 export function StateArt({ name, className }: StateArtProps) {
   return (
     <Image
-      src={`/illustrations/${name}.svg`}
+      src={assetUrl(`/illustrations/${name}.svg`)}
       alt=""
       aria-hidden="true"
       width={240}

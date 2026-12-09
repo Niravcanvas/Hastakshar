@@ -1,3 +1,5 @@
+import { assetUrl } from "@/lib/assets";
+
 export interface JournalEntry {
   slug: string;
   title: string;
@@ -16,7 +18,7 @@ export const JOURNAL_ENTRIES: readonly JournalEntry[] = [
     date: "10 December 2026",
     author: "Hastakshar team",
     lead: "Before asking what the market will pay, work out what the piece cost to make.",
-    image: "/photos/loom-still.jpg",
+    image: assetUrl("/photos/loom-still.jpg"),
     imageAlt: "Wooden handloom with patterned cloth in natural daylight",
     paragraphs: [
       "A price is usually quoted the other way round. A buyer names a figure, and the maker decides whether they can live with it. Days at the loom are rarely counted.",
@@ -31,7 +33,7 @@ export const JOURNAL_ENTRIES: readonly JournalEntry[] = [
     date: "10 December 2026",
     author: "Hastakshar team",
     lead: "A listing is only useful if the buyer can believe it.",
-    image: "/photos/dyed-yarn.jpg",
+    image: assetUrl("/photos/dyed-yarn.jpg"),
     imageAlt: "Rows of brightly dyed yarn drying in the sun",
     paragraphs: [
       'Words like "natural dye" and "pure silk" sell. They are also easy to add. Hastakshar lists a detail only when it has something behind it: the maker\'s own words, a measurement, or a photo that shows it.',
@@ -45,7 +47,7 @@ export const JOURNAL_ENTRIES: readonly JournalEntry[] = [
     date: "10 December 2026",
     author: "Hastakshar team",
     lead: "Scan the card. Then read this.",
-    image: "/photos/woman-loom.jpg",
+    image: assetUrl("/photos/woman-loom.jpg"),
     imageAlt: "Weaver seated at a wooden handloom",
     paragraphs: [
       "When a maker approves a listing, Hastakshar signs a record of it: the piece, the maker, the claims, fingerprints of the photos and the time of approval. The story page checks that signature each time it is opened.",

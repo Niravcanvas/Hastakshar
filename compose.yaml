@@ -105,6 +105,7 @@ services:
       dockerfile: infra/web.Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+        NEXT_PUBLIC_ASSET_BASE_URL: ${NEXT_PUBLIC_ASSET_BASE_URL:-}
     restart: unless-stopped
     env_file:
       - path: .env

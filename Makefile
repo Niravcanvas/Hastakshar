@@ -1,4 +1,4 @@
-.PHONY: up down migrate seed seed-dev dev test test-db verify
+.PHONY: up down migrate seed seed-dev dev test test-db verify assets-sync
 
 up:
 	docker compose up -d --build
@@ -30,3 +30,6 @@ test-db:
 verify:
 	cd apps/api && uv run ruff check . && uv run pytest
 	cd apps/web && npm run typecheck && npm run lint && npm run build
+
+assets-sync:
+	cd apps/api && uv run $(if $(wildcard .env),--env-file ../../.env,) python ../../scripts/sync_assets.py

@@ -9,9 +9,31 @@ function extractOrigin(raw?: string): string | undefined {
   }
 }
 
+function buildAssetRemotePatterns(
+  raw?: string,
+): NonNullable<NextConfig["images"]>["remotePatterns"] {
+  if (!raw) return [];
+  try {
+    const parsed = new URL(raw);
+    const protocol = parsed.protocol.replace(":", "");
+    if (protocol !== "http" && protocol !== "https") return [];
+    return [
+      {
+        protocol,
+        hostname: parsed.hostname,
+        ...(parsed.port ? { port: parsed.port } : {}),
+      },
+    ];
+  } catch {
+    return [];
+  }
+}
+
 const isDev = process.env.NODE_ENV === "development";
 const apiOrigin = extractOrigin(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000");
 const storageOrigin = extractOrigin(process.env.NEXT_PUBLIC_STORAGE_ORIGIN);
+const assetBaseRaw = process.env.NEXT_PUBLIC_ASSET_BASE_URL;
+const assetOrigin = extractOrigin(assetBaseRaw);
 const devOrigins = isDev ? ["http://localhost:8000", "http://localhost:9000"] : [];
 
 function uniqueSources(sources: Array<string | undefined>): string {
@@ -22,6 +44,7 @@ const mediaSources = uniqueSources([
   "'self'",
   "blob:",
   "data:",
+  assetOrigin,
   storageOrigin,
   apiOrigin,
   "https:",
@@ -58,10 +81,53 @@ const securityHeaders = [
   },
 ];
 
+const PUBLIC_PAGE_CACHE = "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400";
+const PUBLIC_ASSET_CACHE = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800";
+const PRIVATE_NO_STORE = "private, no-store";
+
+const PUBLIC_MARKETING_ROUTES = [
+  "/",
+  "/about",
+  "/journal",
+  "/journal/:path*",
+  "/privacy",
+  "/terms",
+  "/security",
+  "/cookies",
+];
+
+const PUBLIC_ASSET_ROUTES = [
+  "/brand/:path*",
+  "/illustrations/:path*",
+  "/photos/:path*",
+  "/videos/:path*",
+];
+
+const PRIVATE_APP_ROUTES = [
+  "/pieces",
+  "/pieces/:path*",
+  "/profile",
+  "/profile/:path*",
+  "/sales",
+  "/sales/:path*",
+  "/talk",
+  "/talk/:path*",
+  "/admin",
+  "/admin/:path*",
+  "/signin",
+  "/onboarding",
+  "/shop/:id/checkout",
+];
+
+// Server-rendered from published data, so the edge copy is kept short.
+const PUBLIC_LIVE_CACHE = "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
+
+const PUBLIC_LIVE_ROUTES = ["/shop", "/shop/:id", "/story/:id", "/inquiry", "/verify"];
+
 const nextConfig: NextConfig = {
   output: "standalone",
   images: {
-    remotePatterns: [],
+    remotePatterns: buildAssetRemotePatterns(assetBaseRaw),
   },
   async headers() {
     return [
@@ -69,6 +135,22 @@ const nextConfig: NextConfig = {
         source: "/(.*)",
         headers: securityHeaders,
       },
+      ...PUBLIC_MARKETING_ROUTES.map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: PUBLIC_PAGE_CACHE }],
+      })),
+      ...PUBLIC_ASSET_ROUTES.map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: PUBLIC_ASSET_CACHE }],
+      })),
+      ...PUBLIC_LIVE_ROUTES.map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: PUBLIC_LIVE_CACHE }],
+      })),
+      ...PRIVATE_APP_ROUTES.map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: PRIVATE_NO_STORE }],
+      })),
     ];
   },
 };

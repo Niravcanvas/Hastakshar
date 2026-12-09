@@ -76,6 +76,24 @@ def create_app() -> FastAPI:
             },
         )
 
+    @application.middleware("http")
+    async def cache_control_middleware(request: Request, call_next: Any) -> Any:
+        response = await call_next(request)
+        has_auth = "authorization" in request.headers or "cookie" in request.headers
+        is_public_get = (
+            request.method == "GET"
+            and 200 <= response.status_code < 300
+            and not has_auth
+            and request.url.path.startswith("/api/v1/public/")
+        )
+        if is_public_get:
+            response.headers["Cache-Control"] = (
+                "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
+            )
+        else:
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
+
     for router in ALL_ROUTERS:
         application.include_router(router)
 

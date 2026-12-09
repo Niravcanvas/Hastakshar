@@ -7,6 +7,7 @@ import { AmbientVideo } from "@/components/site/AmbientVideo";
 import { NewsletterSection } from "@/components/site/NewsletterSection";
 import { PublicSiteShell } from "@/components/site/PublicSiteShell";
 import { JOURNAL_ENTRIES } from "@/content/journal";
+import { assetUrl } from "@/lib/assets";
 
 export const metadata: Metadata = {
   title: { absolute: "hastakshar · Your craft. Your words. Your price." },
@@ -140,7 +141,7 @@ export default function HomePage() {
         </div>
           <div className="relative aspect-[4/3] lg:aspect-[2/1] w-full overflow-clip bg-neutral-surface mt-10 lg:mt-14">
             <Image
-              src="/photos/man-loom.jpg"
+              src={assetUrl("/photos/man-loom.jpg")}
               alt="Weaver working at a wooden handloom with blue and white ikat cloth"
               fill
               priority
@@ -174,8 +175,8 @@ export default function HomePage() {
           <div className="lg:col-span-5 lg:sticky lg:top-24">
             <div className="relative aspect-[4/3] lg:aspect-[4/5] w-full overflow-clip rounded border border-neutral-line bg-neutral-canvas">
               <AmbientVideo
-                src="/videos/weaving-hands.mp4"
-                poster="/videos/weaving-hands.jpg"
+                src={assetUrl("/videos/weaving-hands.mp4")}
+                poster={assetUrl("/videos/weaving-hands.jpg")}
                 ariaLabel="A weaver working a loom with a white fringe"
               />
             </div>
@@ -212,8 +213,8 @@ export default function HomePage() {
       <section className="w-full overflow-clip bg-neutral-surface">
         <div className="relative aspect-video w-full lg:max-h-[90svh]">
           <AmbientVideo
-            src="/videos/weaving-loom.mp4"
-            poster="/videos/weaving-loom.jpg"
+            src={assetUrl("/videos/weaving-loom.mp4")}
+            poster={assetUrl("/videos/weaving-loom.jpg")}
             ariaLabel="Hands working a wooden handloom"
           />
         </div>
@@ -403,7 +404,7 @@ export default function HomePage() {
         <div className="max-w-[1200px] mx-auto px-5 lg:px-8 grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-16">
           <div className="lg:col-span-7 relative aspect-[4/3] w-full overflow-clip rounded border border-neutral-line bg-neutral-surface">
             <Image
-              src="/photos/woman-loom.jpg"
+              src={assetUrl("/photos/woman-loom.jpg")}
               alt="Weaver seated at a wooden handloom"
               fill
               loading="lazy"
