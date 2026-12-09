@@ -80,6 +80,26 @@ The admin reads everything and decides nothing: no screen approves, prices, publ
 
 Every new endpoint goes into `API.md` first. Lists show masked phones and no transcripts, except the approval detail, which shows what was read out and what the maker answered.
 
+## Added artisan and mobile frames
+
+| Frame | Id | Route | Backend |
+| --- | --- | --- | --- |
+| P1 Profile | `69:3094` | `/profile` | built (`GET /me`) |
+| P2 My work | `69:3171` | `/profile/work` | save needs an endpoint unless `API.md` already has one |
+| P3 Language | `69:3216` | `/profile/language` | existing language preference |
+| P4 Voice and privacy | `69:3266` | `/profile/privacy` | static |
+| P5 Help | `69:3291` | `/profile/help` | static, no audio yet |
+| P6 Story cards | `69:3325` | `/profile/cards` | needs published pieces |
+| P7 Sign out | `69:3364` | confirmation | built |
+| S1 Order | `69:3376` | `/sales/orders/[id]` | M4 |
+| S2 Bulk request | `69:3425` | `/sales/requests/[id]` | M4 |
+| S3 No sales | `69:3477` | `/sales` | empty state |
+| A16 Story | `69:3501` | `/pieces/[id]/story` | piece data |
+| A17 Photos | `69:3526` | `/pieces/[id]/photos` | piece data |
+| A18 Waiting to send | `69:3573` | `/talk/queue` | on the phone |
+| B4 Mobile menu | `69:3614` | public header | |
+| B5 Mobile filters | `69:3639` | `/shop` | |
+
 ## Changes to the current web app
 
 1. `/` becomes the landing page; the language picker moves into `/signin`.
