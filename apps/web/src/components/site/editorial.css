@@ -1,0 +1,49 @@
+/* Progressive-enhancement scroll motion for public marketing pages.
+ * Content is 100% visible by default without JS or when reduced motion is preferred. */
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes editorial-reveal {
+      from {
+        opacity: 0.01;
+        transform: translateY(16px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .editorial-reveal {
+      animation: editorial-reveal auto linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 24%;
+    }
+
+    @keyframes editorial-parallax {
+      from {
+        transform: translateY(-3%) scale(1.06);
+      }
+      to {
+        transform: translateY(3%) scale(1.06);
+      }
+    }
+
+    .editorial-parallax-img {
+      animation: editorial-parallax auto linear both;
+      animation-timeline: view();
+      animation-range: entry 0% exit 100%;
+    }
+  }
+}
+
+/* Prevent underlying page scroll when native modal dialog is open */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background-color: rgba(16, 15, 13, 0.45);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

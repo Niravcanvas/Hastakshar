@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import { Check, IndianRupee, ShieldCheck, X } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Check, X } from "lucide-react";
 import { LinkButton } from "@/components/Button";
+import { NewsletterSection } from "@/components/site/NewsletterSection";
 import { PublicSiteShell } from "@/components/site/PublicSiteShell";
+import { JOURNAL_ENTRIES } from "@/content/journal";
 
 export const metadata: Metadata = {
   title: { absolute: "hastakshar · Your craft. Your words. Your price." },
@@ -12,43 +15,46 @@ export const metadata: Metadata = {
 
 const STEPS = [
   {
-    step: "Step 1",
+    number: "01",
     title: "Speak and show",
     body: "Send a voice note and a few photos. If a photo is dark or blurred, you are asked to take it again.",
-    image: "/photos/hands-fringe.jpg",
-    alt: "Hands finishing the knotted fringe of a handwoven textile",
   },
   {
-    step: "Step 2",
+    number: "02",
     title: "Hear it back",
     body: "The story and the price are read to you in your language, with the cost floor first.",
-    image: "/photos/woman-loom.jpg",
-    alt: "Weaver seated at a wooden handloom",
   },
   {
-    step: "Step 3",
+    number: "03",
     title: "Say haan or na",
     body: "Haan publishes it. Na changes it. If the answer is unclear, you are asked again.",
-    image: "/photos/dyed-yarn.jpg",
-    alt: "Rows of brightly dyed yarn drying in the sun",
   },
 ] as const;
 
-const PROMISES = [
+const CRAFTS = [
   {
-    icon: ShieldCheck,
-    title: "Only what's true",
-    body: "Every claim on a listing comes from a photo, a measurement or your own words.",
+    name: "Ikat",
+    native: "इकत",
+    description: "The thread is tied and dyed before it is woven.",
+    threadClass: "bg-thread-indigo-solid",
   },
   {
-    icon: Check,
-    title: "Your haan, every time",
-    body: "No price, order, discount or deadline takes effect until you approve it.",
+    name: "Jamdani",
+    native: "जामदानी",
+    description: "Motifs are added by hand on the loom, thread by thread.",
+    threadClass: "bg-thread-lac-solid",
   },
   {
-    icon: IndianRupee,
-    title: "Never below your cost",
-    body: "Materials, your hours and overheads are added up. No offer goes under that line.",
+    name: "Kantha",
+    native: "कांथा",
+    description: "Layers of cloth held and drawn on with a running stitch.",
+    threadClass: "bg-thread-rose-solid",
+  },
+  {
+    name: "Bandhani",
+    native: "बांधनी",
+    description: "Tiny knots are tied, dyed around, then opened.",
+    threadClass: "bg-thread-turmeric-solid",
   },
 ] as const;
 
@@ -77,7 +83,7 @@ const QUESTIONS = [
   },
   {
     q: "Which languages?",
-    a: "It is designed for Hindi, Marathi, Tamil, Bengali, Telugu, Gujarati and English. Check the sign-in screen for what is available today.",
+    a: "It is designed for Hindi, Marathi, Tamil, Bengali, Telugu, Gujarati and English.",
   },
   {
     q: "Can it sell without asking me?",
@@ -85,169 +91,235 @@ const QUESTIONS = [
   },
   {
     q: "Does a signature prove the piece is handmade?",
-    a: "It proves the record came from Hastakshar and has not been altered. It is not a government certification.",
+    a: "It proves the record has not been altered. It is not a government certification.",
   },
 ] as const;
 
+const THREAD_BARS = [
+  "bg-thread-indigo-solid",
+  "bg-thread-lac-solid",
+  "bg-thread-rose-solid",
+  "bg-thread-turmeric-solid",
+  "bg-thread-neem-solid",
+] as const;
+
 export default function HomePage() {
+  const [featuredEntry, ...otherEntries] = JOURNAL_ENTRIES;
+
   return (
     <PublicSiteShell>
       {/* Hero */}
-      <section className="py-12 lg:py-24">
-        <div className="max-w-[1200px] mx-auto px-5 lg:px-8 grid grid-cols-1 lg:grid-cols-2 items-center gap-10 lg:gap-16">
-          <div className="space-y-6">
-            <h1 className="text-[36px] sm:text-[40px] leading-[1.15] font-semibold text-neutral-ink tracking-tight">
+      <section className="pt-10 pb-14 lg:pt-20 lg:pb-20">
+        <div className="max-w-[1200px] mx-auto px-5 lg:px-8 space-y-10 lg:space-y-14">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 lg:items-end">
+            <h1 className="lg:col-span-7 text-[52px] sm:text-[64px] lg:text-[clamp(68px,7.4vw,112px)] leading-[1.02] font-semibold text-neutral-ink tracking-tight">
               Your craft.
               <br />
               Your words.
               <br />
               Your price.
             </h1>
-            <p className="text-base sm:text-lg text-neutral-body leading-relaxed max-w-md">
-              Tell Hastakshar about a piece in your own language. It writes the listing, works out
-              a price that covers your costs, and does nothing until you say haan.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-3 pt-1">
-              <LinkButton href="/signin" variant="primary" className="w-full sm:w-auto">
-                I make things
-              </LinkButton>
-              <LinkButton href="/shop" variant="secondary" className="w-full sm:w-auto">
-                Browse the shop
-              </LinkButton>
+
+            <div className="lg:col-span-5 space-y-6">
+              <p className="text-base sm:text-lg text-neutral-body leading-relaxed">
+                Tell Hastakshar about a piece in your own language. It writes the listing, works out
+                a price that covers your costs, and does nothing until you say haan.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <LinkButton href="/signin" variant="primary" className="w-full sm:w-auto">
+                  I make things
+                </LinkButton>
+                <LinkButton href="/shop" variant="secondary" className="w-full sm:w-auto">
+                  Browse the shop
+                </LinkButton>
+              </div>
             </div>
           </div>
 
-          <div className="relative aspect-[4/3] w-full overflow-hidden rounded border border-neutral-line bg-neutral-surface">
+        </div>
+          <div className="relative aspect-[4/3] lg:aspect-[2/1] w-full overflow-clip bg-neutral-surface mt-10 lg:mt-14">
             <Image
               src="/photos/man-loom.jpg"
               alt="Weaver working at a wooden handloom with blue and white ikat cloth"
               fill
               priority
-              sizes="(min-width: 1024px) 540px, 100vw"
-              className="object-cover"
+              sizes="100vw"
+              className="object-cover editorial-parallax-img"
             />
           </div>
-        </div>
       </section>
 
-      {/* How it works */}
-      <section id="how" className="bg-neutral-surface border-y border-neutral-line py-12 lg:py-24 scroll-mt-20">
-        <div className="max-w-[1200px] mx-auto px-5 lg:px-8 space-y-10">
-          <h2 className="text-[24px] sm:text-[28px] font-semibold text-neutral-ink leading-tight">
-            Say it once. The rest is paperwork we do.
-          </h2>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
-            {STEPS.map((item) => (
-              <div key={item.step} className="space-y-3">
-                <div className="relative aspect-[16/10] w-full overflow-hidden rounded border border-neutral-line bg-neutral-canvas">
-                  <Image
-                    src={item.image}
-                    alt={item.alt}
-                    fill
-                    loading="lazy"
-                    sizes="(min-width: 768px) 360px, 100vw"
-                    className="object-cover"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <div className="text-[13px] text-neutral-muted">{item.step}</div>
-                  <h3 className="text-base font-semibold text-neutral-ink">{item.title}</h3>
-                  <p className="text-sm text-neutral-body leading-relaxed">{item.body}</p>
-                </div>
-              </div>
+      {/* Editorial statement */}
+      <section className="py-12 lg:py-20 editorial-reveal">
+        <div className="max-w-[1200px] mx-auto px-5 lg:px-8 space-y-8">
+          <p className="text-[26px] sm:text-[32px] lg:text-[40px] leading-[1.2] font-semibold text-neutral-ink tracking-tight max-w-4xl">
+            A handwoven piece passes through many hands. The maker&apos;s name should not fall off
+            on the way.
+          </p>
+          <div className="flex items-center gap-2" aria-hidden="true">
+            {THREAD_BARS.map((colorClass) => (
+              <span key={colorClass} className={`h-[3px] w-10 rounded-full ${colorClass}`} />
             ))}
           </div>
         </div>
       </section>
 
-      {/* Nothing happens without your haan */}
-      <section className="py-12 lg:py-24">
-        <div className="max-w-[1200px] mx-auto px-5 lg:px-8 grid grid-cols-1 lg:grid-cols-2 items-center gap-10 lg:gap-16">
-          <div className="space-y-4">
-            <h2 className="text-[24px] sm:text-[28px] font-semibold text-neutral-ink leading-tight">
-              Nothing happens without your haan.
+      {/* How it works (sticky photo on desktop) */}
+      <section
+        id="how"
+        className="bg-neutral-surface border-y border-neutral-line py-14 lg:py-24 scroll-mt-20"
+      >
+        <div className="max-w-[1200px] mx-auto px-5 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+          <div className="lg:col-span-5 lg:sticky lg:top-24">
+            <div className="relative aspect-[4/3] lg:aspect-[4/5] w-full overflow-clip rounded border border-neutral-line bg-neutral-canvas">
+              <Image
+                src="/photos/hands-fringe.jpg"
+                alt="Hands finishing the knotted fringe of a handwoven textile"
+                fill
+                loading="lazy"
+                sizes="(min-width: 1024px) 440px, 100vw"
+                className="object-cover"
+              />
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 space-y-10 lg:space-y-14">
+            <h2 className="text-[28px] sm:text-[36px] font-semibold text-neutral-ink leading-tight tracking-tight">
+              Say it once. The rest is paperwork we do.
             </h2>
-            <p className="text-base text-neutral-body leading-relaxed max-w-md">
-              A price, a listing, a bulk deal: each one is read aloud and waits for you. The words
-              you approve are the words that are carried out. Silence is never taken as yes.
+
+            <ol className="divide-y divide-neutral-line border-t border-b border-neutral-line">
+              {STEPS.map((item) => (
+                <li
+                  key={item.number}
+                  className="py-8 lg:py-12 grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-6 items-baseline editorial-reveal"
+                >
+                  <span className="sm:col-span-2 text-2xl sm:text-3xl font-semibold text-neutral-line-strong tabular-nums">
+                    {item.number}
+                  </span>
+                  <div className="sm:col-span-10 space-y-2">
+                    <h3 className="text-lg sm:text-xl font-semibold text-neutral-ink">
+                      {item.title}
+                    </h3>
+                    <p className="text-base text-neutral-body leading-relaxed">{item.body}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      {/* Made for work like this */}
+      <section className="py-14 lg:py-24 editorial-reveal">
+        <div className="max-w-[1200px] mx-auto px-5 lg:px-8 space-y-8">
+          <h2 className="text-[24px] sm:text-[28px] font-semibold text-neutral-ink leading-tight">
+            Made for work like this
+          </h2>
+
+          <ul className="divide-y divide-neutral-line border-t border-b border-neutral-line">
+            {CRAFTS.map((craft) => (
+              <li
+                key={craft.name}
+                className="py-6 sm:py-7 flex flex-col md:flex-row md:items-center gap-3 md:gap-8"
+              >
+                <div className="flex items-center gap-4 md:w-1/3">
+                  <span
+                    className={`hidden md:block w-[3px] h-9 shrink-0 rounded-full ${craft.threadClass}`}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className={`md:hidden h-[3px] w-8 shrink-0 rounded-full ${craft.threadClass}`}
+                    aria-hidden="true"
+                  />
+                  <span className="text-[28px] sm:text-[34px] font-semibold text-neutral-ink tracking-tight leading-none">
+                    {craft.name}
+                  </span>
+                </div>
+                <div lang="hi" className="text-base text-neutral-muted md:w-1/5">
+                  {craft.native}
+                </div>
+                <p className="text-sm sm:text-base text-neutral-body md:flex-1">
+                  {craft.description}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* Dark ink section: Haan ya na */}
+      <section className="bg-neutral-ink text-neutral-canvas py-16 lg:py-24 editorial-reveal">
+        <div className="max-w-[1200px] mx-auto px-5 lg:px-8 grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-16">
+          <div className="lg:col-span-6 space-y-4">
+            <h2
+              lang="hi"
+              className="text-[40px] sm:text-[52px] font-semibold leading-tight tracking-tight text-neutral-canvas"
+            >
+              हाँ या ना?
+            </h2>
+            <p className="text-lg sm:text-xl font-medium text-neutral-canvas">
+              Nothing happens without your haan.
+            </p>
+            <p className="text-base text-neutral-line-strong leading-relaxed max-w-md">
+              A price, a listing, a bulk deal: each one is read aloud and waits for you. Silence is
+              never taken as yes.
             </p>
           </div>
 
-          <div
-            aria-label="Example price proposal"
-            className="rounded border border-neutral-line bg-neutral-canvas p-5 sm:p-6 space-y-4"
-          >
-            <div className="text-[13px] text-neutral-muted">Example · price proposal</div>
-            <p lang="hi" className="text-base font-medium text-neutral-ink">
-              आपकी लागत ₹1,450 है। सुझाई गई कीमत ₹2,600 है। हाँ या ना?
-            </p>
-            <p className="text-[13px] text-neutral-muted">
-              Your cost floor is ₹1,450. Suggested price ₹2,600. Yes or no?
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div className="flex flex-col items-center justify-center rounded bg-neutral-ink text-neutral-canvas px-4 py-3 min-h-[56px]">
-                <span className="inline-flex items-center gap-2 text-base font-medium">
-                  <Check size={18} strokeWidth={2} aria-hidden="true" />
-                  <span>Haan</span>
-                </span>
-                <span lang="hi" className="text-xs text-neutral-canvas/80">
-                  हाँ · yes
-                </span>
-              </div>
-              <div className="flex flex-col items-center justify-center rounded border border-neutral-line-strong bg-neutral-canvas text-status-na px-4 py-3 min-h-[56px]">
-                <span className="inline-flex items-center gap-2 text-base font-medium">
-                  <X size={18} strokeWidth={2} aria-hidden="true" />
-                  <span>Na</span>
-                </span>
-                <span lang="hi" className="text-xs text-status-na/80">
-                  ना · no
-                </span>
+          <div className="lg:col-span-6">
+            <div
+              aria-label="Example price proposal"
+              className="rounded border border-neutral-line bg-neutral-canvas text-neutral-ink p-6 sm:p-8 space-y-5"
+            >
+              <div className="text-[13px] text-neutral-muted">Example · price proposal</div>
+              <p lang="hi" className="text-lg font-medium text-neutral-ink leading-relaxed">
+                आपकी लागत ₹1,450 है। सुझाई गई कीमत ₹2,600 है। हाँ या ना?
+              </p>
+              <p className="text-[13px] text-neutral-muted">
+                Your cost floor is ₹1,450. Suggested price ₹2,600. Yes or no?
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="flex flex-col items-center justify-center rounded bg-neutral-ink text-neutral-canvas px-4 py-3 min-h-[56px]">
+                  <span className="inline-flex items-center gap-2 text-base font-medium">
+                    <Check size={18} strokeWidth={2} aria-hidden="true" />
+                    <span>Haan</span>
+                  </span>
+                  <span lang="hi" className="text-xs text-neutral-canvas/80">
+                    हाँ · yes
+                  </span>
+                </div>
+                <div className="flex flex-col items-center justify-center rounded border border-neutral-line-strong bg-neutral-canvas text-status-na px-4 py-3 min-h-[56px]">
+                  <span className="inline-flex items-center gap-2 text-base font-medium">
+                    <X size={18} strokeWidth={2} aria-hidden="true" />
+                    <span>Na</span>
+                  </span>
+                  <span lang="hi" className="text-xs text-status-na/80">
+                    ना · no
+                  </span>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Three promises */}
-      <section className="bg-neutral-surface border-y border-neutral-line py-12 lg:py-24">
-        <div className="max-w-[1200px] mx-auto px-5 lg:px-8 space-y-10">
-          <h2 className="text-[24px] sm:text-[28px] font-semibold text-neutral-ink leading-tight">
-            Three promises, built into the code
-          </h2>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {PROMISES.map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.title}
-                  className="rounded border border-neutral-line bg-neutral-canvas p-6 space-y-3"
-                >
-                  <Icon size={20} strokeWidth={1.75} className="text-neutral-ink" aria-hidden="true" />
-                  <h3 className="text-base font-semibold text-neutral-ink">{item.title}</h3>
-                  <p className="text-sm text-neutral-body leading-relaxed">{item.body}</p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
       {/* Census figures */}
-      <section className="py-12 lg:py-24">
+      <section className="py-14 lg:py-24 editorial-reveal">
         <div className="max-w-[1200px] mx-auto px-5 lg:px-8 space-y-10">
           <h2 className="text-[24px] sm:text-[28px] font-semibold text-neutral-ink leading-tight">
             The cloth sells for thousands. The maker keeps hundreds.
           </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 border-t border-neutral-line pt-8">
             {CENSUS_FIGURES.map((item) => (
               <div key={item.figure} className="space-y-2">
-                <div className="text-[32px] sm:text-[36px] font-semibold text-neutral-ink leading-tight tabular-nums">
+                <div className="text-[36px] sm:text-[42px] font-semibold text-neutral-ink leading-tight tabular-nums tracking-tight">
                   {item.figure}
                 </div>
-                <p className="text-sm text-neutral-body leading-relaxed">{item.description}</p>
+                <p className="text-sm sm:text-base text-neutral-body leading-relaxed">
+                  {item.description}
+                </p>
                 <p className="text-[13px] text-neutral-muted">{item.source}</p>
               </div>
             ))}
@@ -255,25 +327,93 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Journal */}
+      <section className="bg-neutral-surface border-y border-neutral-line py-14 lg:py-24 editorial-reveal">
+        <div className="max-w-[1200px] mx-auto px-5 lg:px-8 space-y-10">
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 className="text-[24px] sm:text-[28px] font-semibold text-neutral-ink leading-tight">
+              Journal
+            </h2>
+            <Link
+              href="/journal"
+              className="inline-flex items-center gap-1.5 min-h-[44px] text-sm font-medium text-neutral-ink hover:underline underline-offset-4"
+            >
+              <span>All entries</span>
+              <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <article className="lg:col-span-6 space-y-4">
+              <Link href={`/journal/${featuredEntry.slug}`} className="group block space-y-4">
+                <div className="relative aspect-[4/3] w-full overflow-clip rounded border border-neutral-line bg-neutral-canvas">
+                  <Image
+                    src={featuredEntry.image}
+                    alt={featuredEntry.imageAlt}
+                    fill
+                    loading="lazy"
+                    sizes="(min-width: 1024px) 540px, 100vw"
+                    className="object-cover"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <h3 className="text-xl sm:text-2xl font-semibold text-neutral-ink group-hover:underline underline-offset-4">
+                    {featuredEntry.title}
+                  </h3>
+                  <p className="text-sm sm:text-base text-neutral-body leading-relaxed">
+                    {featuredEntry.lead}
+                  </p>
+                  <p className="text-[13px] text-neutral-muted">{featuredEntry.date}</p>
+                </div>
+              </Link>
+            </article>
+
+            {otherEntries.map((entry) => (
+              <article key={entry.slug} className="lg:col-span-3 space-y-3">
+                <Link href={`/journal/${entry.slug}`} className="group block space-y-3">
+                  <div className="relative aspect-[4/3] w-full overflow-clip rounded border border-neutral-line bg-neutral-canvas">
+                    <Image
+                      src={entry.image}
+                      alt={entry.imageAlt}
+                      fill
+                      loading="lazy"
+                      sizes="(min-width: 1024px) 260px, 100vw"
+                      className="object-cover"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h3 className="text-base sm:text-lg font-semibold text-neutral-ink group-hover:underline underline-offset-4 leading-snug">
+                      {entry.title}
+                    </h3>
+                    <p className="text-sm text-neutral-body leading-relaxed">{entry.lead}</p>
+                    <p className="text-[13px] text-neutral-muted">{entry.date}</p>
+                  </div>
+                </Link>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* Scan the card */}
-      <section className="bg-neutral-surface border-y border-neutral-line py-12 lg:py-24">
-        <div className="max-w-[1200px] mx-auto px-5 lg:px-8 grid grid-cols-1 lg:grid-cols-2 items-center gap-10 lg:gap-16">
-          <div className="relative aspect-[4/3] w-full overflow-hidden rounded border border-neutral-line bg-neutral-canvas">
+      <section className="py-14 lg:py-24 editorial-reveal">
+        <div className="max-w-[1200px] mx-auto px-5 lg:px-8 grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-16">
+          <div className="lg:col-span-7 relative aspect-[4/3] w-full overflow-clip rounded border border-neutral-line bg-neutral-surface">
             <Image
-              src="/photos/loom-still.jpg"
-              alt="Wooden handloom with patterned cloth in natural daylight"
+              src="/photos/woman-loom.jpg"
+              alt="Weaver seated at a wooden handloom"
               fill
               loading="lazy"
-              sizes="(min-width: 1024px) 540px, 100vw"
-              className="object-cover"
+              sizes="(min-width: 1024px) 640px, 100vw"
+              className="object-cover editorial-parallax-img"
             />
           </div>
 
-          <div className="space-y-4">
+          <div className="lg:col-span-5 space-y-4">
             <h2 className="text-[24px] sm:text-[28px] font-semibold text-neutral-ink leading-tight">
               Scan the card. Meet the maker.
             </h2>
-            <p className="text-base text-neutral-body leading-relaxed max-w-md">
+            <p className="text-base text-neutral-body leading-relaxed">
               Each published piece gets a signed record and a story page. You can read who made it,
               in their words, and check that the record has not been changed.
             </p>
@@ -287,7 +427,7 @@ export default function HomePage() {
       </section>
 
       {/* Questions */}
-      <section className="py-12 lg:py-24">
+      <section className="border-t border-neutral-line py-14 lg:py-24 editorial-reveal">
         <div className="max-w-[1200px] mx-auto px-5 lg:px-8 space-y-8">
           <h2 className="text-[24px] sm:text-[28px] font-semibold text-neutral-ink leading-tight">
             Questions
@@ -304,19 +444,8 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Bottom CTA */}
-      <section className="bg-neutral-surface border-t border-neutral-line py-16 lg:py-24">
-        <div className="max-w-[680px] mx-auto px-5 lg:px-8 text-center space-y-6">
-          <h2 className="text-[28px] sm:text-[32px] font-semibold text-neutral-ink leading-tight">
-            Tell us about one piece.
-          </h2>
-          <div>
-            <LinkButton href="/signin" variant="primary">
-              Start with your voice
-            </LinkButton>
-          </div>
-        </div>
-      </section>
+      {/* Newsletter */}
+      <NewsletterSection />
     </PublicSiteShell>
   );
 }

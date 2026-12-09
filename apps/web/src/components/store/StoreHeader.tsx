@@ -10,7 +10,8 @@ import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { href: "/shop", label: "Shop", matchPrefix: "/shop" },
-  { href: "/#how", label: "How it works", matchPrefix: null },
+  { href: "/about", label: "Our story", matchPrefix: "/about" },
+  { href: "/journal", label: "Journal", matchPrefix: "/journal" },
   { href: "/verify", label: "How it is verified", matchPrefix: "/verify" },
 ] as const;
 
@@ -45,8 +46,7 @@ export function StoreHeader() {
           <nav aria-label="Primary" className="hidden md:flex items-center gap-6">
             {NAV_ITEMS.map((item) => {
               const active =
-                item.matchPrefix !== null &&
-                (pathname === item.matchPrefix || pathname.startsWith(`${item.matchPrefix}/`));
+                pathname === item.matchPrefix || pathname.startsWith(`${item.matchPrefix}/`);
               return (
                 <Link
                   key={item.href}
@@ -100,8 +100,7 @@ export function StoreHeader() {
         >
           {NAV_ITEMS.map((item) => {
             const active =
-              item.matchPrefix !== null &&
-              (pathname === item.matchPrefix || pathname.startsWith(`${item.matchPrefix}/`));
+              pathname === item.matchPrefix || pathname.startsWith(`${item.matchPrefix}/`);
             return (
               <Link
                 key={item.href}
