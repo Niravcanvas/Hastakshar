@@ -14,6 +14,7 @@ import {
   type AdminOverview,
 } from "@/lib/api";
 import { hasSession, setUnauthorizedRedirectHandler, subscribeSession } from "@/lib/session";
+import { AdminForbiddenState } from "./AdminForbiddenState";
 import { AgentTracePanel } from "./AgentTracePanel";
 import { ApprovalsTable } from "./ApprovalsTable";
 
@@ -139,15 +140,11 @@ export function AdminOverviewClient() {
 
   if (overviewStatus === "forbidden") {
     return (
-      <div className="border border-status-na/30 rounded bg-status-na-tint p-6 space-y-3 text-status-na">
-        <h2 className="text-lg font-semibold">Admin access required</h2>
-        <p className="text-sm">
-          This account is not in the admin phone allowlist.
-        </p>
-        <LinkButton href="/signin?next=/admin" variant="secondary">
-          Switch account
-        </LinkButton>
-      </div>
+      <AdminForbiddenState
+        title="Admin access required"
+        detail="This account is not in the admin phone allowlist."
+        switchHref="/signin?next=/admin"
+      />
     );
   }
 

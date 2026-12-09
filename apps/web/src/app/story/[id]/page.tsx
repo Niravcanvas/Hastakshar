@@ -4,6 +4,7 @@ import { BadgeCheck, CircleAlert, FileCheck, MapPin, Package, ShieldCheck } from
 import { BrandMark } from "@/components/BrandMark";
 import { LinkButton } from "@/components/Button";
 import { CraftTag } from "@/components/CraftTag";
+import { StateArt } from "@/components/StateArt";
 import { StoryVoiceBox } from "@/components/store/StoryVoiceBox";
 import { ApiError, getPublicStory, type PublicStoryResponse } from "@/lib/api";
 import { formatOptionalRupees } from "@/lib/format";
@@ -14,6 +15,7 @@ import {
   getPublicPhotoUrl,
   threadForCraft,
 } from "@/lib/publicPiece";
+import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +60,14 @@ export default async function StoryPage({ params }: PageProps) {
               <span>hastakshar</span>
             </Link>
           </header>
-          <main id="main-content" className="flex-1 p-5 flex flex-col justify-center space-y-4">
+          <main
+            id="main-content"
+            className={cn(
+              "flex-1 p-5 flex flex-col justify-center space-y-4",
+              errorKind === "not_found" && "text-center"
+            )}
+          >
+            {errorKind === "not_found" ? <StateArt name="clumsy" /> : null}
             <h1 className="text-xl font-semibold text-neutral-ink">
               {errorKind === "not_found"
                 ? "Story card not found"

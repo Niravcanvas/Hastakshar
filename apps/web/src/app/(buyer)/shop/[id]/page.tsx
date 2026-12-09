@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ArrowLeft, BadgeCheck, MapPin, ShieldCheck } from "lucide-react";
 import { LinkButton } from "@/components/Button";
 import { CraftTag } from "@/components/CraftTag";
+import { StateArt } from "@/components/StateArt";
 import { StatusPill } from "@/components/StatusPill";
 import { PieceBuyPanel } from "@/components/store/PieceBuyPanel";
 import { StoryVoiceBox } from "@/components/store/StoryVoiceBox";
@@ -14,6 +15,7 @@ import {
   getPublicPhotoUrl,
   threadForCraft,
 } from "@/lib/publicPiece";
+import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -53,21 +55,29 @@ export default async function BuyerPiecePage({ params }: PageProps) {
           <span>Back to shop</span>
         </LinkButton>
 
-        <div className="border border-neutral-line rounded bg-neutral-surface p-6 space-y-2">
-          <h1 className="text-xl font-semibold text-neutral-ink">
-            {errorKind === "not_found"
-              ? "Piece not found"
-              : errorKind === "unavailable"
-                ? "Listing is not available yet"
-                : "Could not load listing"}
-          </h1>
-          <p className="text-sm text-neutral-muted">
-            {errorKind === "not_found"
-              ? "This piece may have been unpublished or does not exist."
-              : errorKind === "unavailable"
-                ? "The storefront service is not responding yet."
-                : errorMsg}
-          </p>
+        <div
+          className={cn(
+            "border border-neutral-line rounded bg-neutral-surface p-6",
+            errorKind === "not_found" ? "space-y-4 text-center" : "space-y-2"
+          )}
+        >
+          {errorKind === "not_found" ? <StateArt name="clumsy" /> : null}
+          <div className="space-y-2">
+            <h1 className="text-xl font-semibold text-neutral-ink">
+              {errorKind === "not_found"
+                ? "Piece not found"
+                : errorKind === "unavailable"
+                  ? "Listing is not available yet"
+                  : "Could not load listing"}
+            </h1>
+            <p className="text-sm text-neutral-muted">
+              {errorKind === "not_found"
+                ? "This piece may have been unpublished or does not exist."
+                : errorKind === "unavailable"
+                  ? "The storefront service is not responding yet."
+                  : errorMsg}
+            </p>
+          </div>
         </div>
       </div>
     );

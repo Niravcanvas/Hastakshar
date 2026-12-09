@@ -7,6 +7,7 @@ import type { ApprovalStatus } from "@/components/StatusPill";
 import { ApiError, listAdminApprovals, type AdminApproval } from "@/lib/api";
 import { hasSession, setUnauthorizedRedirectHandler, subscribeSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { AdminForbiddenState } from "./AdminForbiddenState";
 import { ApprovalsTable, mapApprovalDecision } from "./ApprovalsTable";
 
 type FilterOption = "all" | ApprovalStatus;
@@ -90,11 +91,7 @@ export function ApprovalsLogClient() {
   }
 
   if (status === "forbidden") {
-    return (
-      <div className="border border-status-na/30 rounded bg-status-na-tint p-6 text-sm text-status-na">
-        Admin access required.
-      </div>
-    );
+    return <AdminForbiddenState />;
   }
 
   if (status === "loading") {

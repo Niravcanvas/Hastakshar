@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button, LinkButton } from "@/components/Button";
 import { ApiError, listAdminArtisans, type AdminArtisan } from "@/lib/api";
 import { hasSession, setUnauthorizedRedirectHandler, subscribeSession } from "@/lib/session";
+import { AdminForbiddenState } from "./AdminForbiddenState";
 
 export function AdminArtisansClient() {
   const router = useRouter();
@@ -77,11 +78,7 @@ export function AdminArtisansClient() {
   }
 
   if (status === "forbidden") {
-    return (
-      <div className="border border-status-na/30 rounded bg-status-na-tint p-6 text-sm text-status-na">
-        Admin access required.
-      </div>
-    );
+    return <AdminForbiddenState />;
   }
 
   if (status === "loading") {

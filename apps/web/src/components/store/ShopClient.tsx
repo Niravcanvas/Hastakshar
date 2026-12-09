@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { BadgeCheck, MapPin, ShieldCheck, X } from "lucide-react";
 import { CraftTag } from "@/components/CraftTag";
+import { StateArt } from "@/components/StateArt";
 import type { PublicPiece } from "@/lib/api";
 import { formatOptionalRupees, parseRupeeNumber } from "@/lib/format";
 import {
@@ -283,6 +284,7 @@ export function ShopClient({ initialPieces, status, errorMessage }: ShopClientPr
             </div>
           ) : initialPieces.length === 0 ? (
             <div className="border border-neutral-line rounded bg-neutral-surface p-8 text-center space-y-3">
+              <StateArt name="plant" />
               <p className="text-base font-medium text-neutral-ink">No published pieces yet.</p>
               <p className="text-sm text-neutral-muted">
                 Pieces appear here once an artisan approves and publishes them.

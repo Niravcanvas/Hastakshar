@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { BadgeCheck, ChevronRight, Clock, Mic, Package, Pencil, Plus } from "lucide-react";
 import { Button, LinkButton } from "@/components/Button";
+import { StateArt } from "@/components/StateArt";
 import { useArtisanSession } from "@/components/artisan/ArtisanSessionContext";
 import {
   ApiError,
@@ -159,7 +160,8 @@ export function PiecesScreen() {
           </Button>
         </div>
       ) : pieces.length === 0 ? (
-        <div className="border border-neutral-line rounded bg-neutral-surface p-6 space-y-4">
+        <div className="border border-neutral-line rounded bg-neutral-surface p-6 space-y-4 text-center">
+          <StateArt name="unboxing" />
           <p className="text-lg text-neutral-ink">{strings.piecesEmpty}</p>
           <div className="flex flex-col sm:flex-row gap-3">
             <LinkButton href="/talk" variant="primary" fullWidth>
