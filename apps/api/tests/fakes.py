@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import copy
 import hashlib
 import secrets
-from dataclasses import dataclass
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
+import psycopg.errors
+
 from app.domain.canonical import to_utc_iso
+from app.services.storage.base import ObjectInfo, PresignedPut, validate_artisan_key
 
 
 class FakeRedis:
@@ -57,74 +62,73 @@ class FakeRedis:
         return None
 
 
-@dataclass(frozen=True, slots=True)
-class FakePresignedPut:
-    """Presigned PUT descriptor matching Storage Protocol."""
-
-    url: str
-    expires_in: int
-
-
-@dataclass(frozen=True, slots=True)
-class FakeObjectInfo:
-    """Object metadata returned by FakeStorage.head."""
-
-    size: int
-    content_type: str
-    etag: str
+FakePresignedPut = PresignedPut
+FakeObjectInfo = ObjectInfo
 
 
 class FakeStorage:
-    """In-memory S3-compatible storage fake for tests."""
+    """In-memory S3-compatible storage fake matching S3Storage signatures."""
 
     def __init__(self, *, fail_head: bool = False) -> None:
         self.fail_head = fail_head
         self.objects: dict[str, tuple[bytes, str]] = {}
 
-    @staticmethod
-    def _ensure_scoped_key(key: str) -> None:
-        if not key.startswith("artisans/") or ".." in key:
-            raise ValueError(f"Unscoped storage key refused: {key!r}")
-
     def presign_put(
         self,
+        artisan_id: UUID | str,
         key: str,
         *,
         content_type: str,
         max_bytes: int,
         expires: int = 300,
-    ) -> FakePresignedPut:
-        self._ensure_scoped_key(key)
-        _ = (content_type, max_bytes)
-        return FakePresignedPut(
-            url=f"https://fake-s3.local/put/{key}?expires={expires}",
+    ) -> PresignedPut:
+        validated = validate_artisan_key(artisan_id, key)
+        return PresignedPut(
+            url=f"https://fake-s3.local/put/{validated}?expires={expires}",
+            method="PUT",
+            headers={"Content-Type": content_type},
+            key=validated,
+            max_bytes=max_bytes,
             expires_in=expires,
         )
 
-    def presign_get(self, key: str, *, expires: int = 300) -> str:
-        self._ensure_scoped_key(key)
-        return f"https://fake-s3.local/get/{key}?expires={expires}"
+    def presign_get(
+        self,
+        artisan_id: UUID | str,
+        key: str,
+        *,
+        expires: int = 300,
+    ) -> str:
+        validated = validate_artisan_key(artisan_id, key)
+        return f"https://fake-s3.local/get/{validated}?expires={expires}"
 
-    async def head(self, key: str) -> FakeObjectInfo | None:
+    async def head(self, artisan_id: UUID | str, key: str) -> ObjectInfo | None:
         if self.fail_head:
             raise ConnectionError("FakeStorage head failed")
-        self._ensure_scoped_key(key)
-        item = self.objects.get(key)
+        validated = validate_artisan_key(artisan_id, key)
+        item = self.objects.get(validated)
         if item is None:
             return None
         data, content_type = item
         etag = hashlib.md5(data).hexdigest()
-        return FakeObjectInfo(size=len(data), content_type=content_type, etag=etag)
+        return ObjectInfo(size=len(data), content_type=content_type, etag=etag)
 
-    async def put_bytes(self, key: str, data: bytes, *, content_type: str) -> None:
-        self._ensure_scoped_key(key)
-        self.objects[key] = (data, content_type)
+    async def put_bytes(
+        self,
+        artisan_id: UUID | str,
+        key: str,
+        data: bytes,
+        *,
+        content_type: str,
+    ) -> None:
+        validated = validate_artisan_key(artisan_id, key)
+        self.objects[validated] = (data, content_type)
 
-    async def get_bytes(self, key: str) -> bytes:
-        self._ensure_scoped_key(key)
-        item = self.objects.get(key)
+    async def get_bytes(self, artisan_id: UUID | str, key: str) -> bytes:
+        validated = validate_artisan_key(artisan_id, key)
+        item = self.objects.get(validated)
         if item is None:
-            raise FileNotFoundError(key)
+            raise FileNotFoundError(validated)
         return item[0]
 
 
@@ -133,6 +137,7 @@ class FakeOTP:
 
     def __init__(self, *, mock: bool = True, should_fail: bool = False) -> None:
         self.mock = mock
+        self.is_mock = mock
         self.should_fail = should_fail
         self.sent: list[tuple[str, str]] = []
 
@@ -154,6 +159,8 @@ class InMemoryDB:
         self.provenance: list[dict[str, Any]] = []
         self.proposals: dict[UUID, dict[str, Any]] = {}
         self.approvals: list[dict[str, Any]] = []
+        self.sessions: dict[UUID, dict[str, Any]] = {}
+        self.messages: list[dict[str, Any]] = []
         self.agent_events: list[dict[str, Any]] = []
 
     def add_comparable(
@@ -240,6 +247,49 @@ class FakeConn:
         self.db = db if db is not None else InMemoryDB()
         self.fail_select_1 = fail_select_1
         self.calls: list[tuple[str, tuple[Any, ...] | None]] = []
+        self.in_transaction = 0
+        self.committed_tx_count = 0
+        self.rolled_back_tx_count = 0
+
+    @contextmanager
+    def transaction(self) -> Iterator[FakeConn]:
+        snapshot = (
+            copy.deepcopy(self.db.artisans),
+            copy.deepcopy(self.db.otp_challenges),
+            copy.deepcopy(self.db.auth_sessions),
+            copy.deepcopy(self.db.pieces),
+            copy.deepcopy(self.db.comparables),
+            copy.deepcopy(self.db.provenance),
+            copy.deepcopy(self.db.proposals),
+            copy.deepcopy(self.db.approvals),
+            copy.deepcopy(self.db.sessions),
+            copy.deepcopy(self.db.messages),
+            copy.deepcopy(self.db.agent_events),
+        )
+        self.in_transaction += 1
+        try:
+            yield self
+        except Exception:
+            (
+                self.db.artisans,
+                self.db.otp_challenges,
+                self.db.auth_sessions,
+                self.db.pieces,
+                self.db.comparables,
+                self.db.provenance,
+                self.db.proposals,
+                self.db.approvals,
+                self.db.sessions,
+                self.db.messages,
+                self.db.agent_events,
+            ) = snapshot
+            self.rolled_back_tx_count += 1
+            raise
+        else:
+            if self.in_transaction == 1:
+                self.committed_tx_count += 1
+        finally:
+            self.in_transaction -= 1
 
     def execute(self, sql: str, params: tuple[Any, ...] | None = None) -> FakeCursor:
         self.calls.append((sql, params))
@@ -252,9 +302,13 @@ class FakeConn:
             return FakeCursor([{"?column?": 1}])
 
         if normalized.startswith("INSERT INTO otp_challenges"):
-            phone, code_hash, expires_at = args
+            if "(id, phone, code_hash, expires_at)" in normalized:
+                cid, phone, code_hash, expires_at = args
+            else:
+                cid = uuid4()
+                phone, code_hash, expires_at = args
             row = {
-                "id": uuid4(),
+                "id": cid,
                 "phone": phone,
                 "code_hash": code_hash,
                 "expires_at": expires_at,
@@ -420,12 +474,191 @@ class FakeConn:
             rows.sort(key=lambda r: r["created_at"], reverse=True)
             return FakeCursor(rows)
 
+        if normalized.startswith("UPDATE pieces SET stage = %s"):
+            if "FROM proposals AS p" in normalized:
+                stage, pid, aid, prop_id, p_aid, kind, a_aid = args
+                piece = self.db.pieces.get(pid)
+                prop = self.db.proposals.get(prop_id)
+                has_haan = any(
+                    app["proposal_id"] == prop_id
+                    and app["artisan_id"] == a_aid
+                    and app["decision"] == "HAAN"
+                    and prop is not None
+                    and app["payload_hash"] == prop["payload_hash"]
+                    for app in self.db.approvals
+                )
+                if (
+                    piece is not None
+                    and piece["artisan_id"] == aid
+                    and prop is not None
+                    and prop["artisan_id"] == p_aid
+                    and prop["piece_id"] == pid
+                    and prop["kind"] == kind
+                    and prop["status"] == "approved"
+                    and has_haan
+                ):
+                    piece["stage"] = stage
+                    piece["updated_at"] = datetime.now(UTC)
+                    return FakeCursor([piece])
+                return FakeCursor([])
+            stage, pid, aid = args
+            piece = self.db.pieces.get(pid)
+            if piece is not None and piece["artisan_id"] == aid:
+                piece["stage"] = stage
+                piece["updated_at"] = datetime.now(UTC)
+                return FakeCursor([piece])
+            return FakeCursor([])
+
         if normalized.startswith("UPDATE pieces SET "):
             pid, aid = args[-2], args[-1]
             row = self.db.pieces.get(pid)
             if row is None or row["artisan_id"] != aid:
                 return FakeCursor([])
             _apply_piece_update(row, normalized, args)
+            return FakeCursor([row])
+
+        if normalized.startswith("INSERT INTO proposals"):
+            aid, pid, inq_id, kind, payload, p_hash, summary = args
+            for existing in self.db.proposals.values():
+                if existing["artisan_id"] == aid and existing["status"] == "pending":
+                    raise psycopg.errors.UniqueViolation(
+                        "duplicate key value violates unique constraint "
+                        "idx_proposals_one_pending_per_artisan"
+                    )
+            prop_id = uuid4()
+            row = {
+                "id": prop_id,
+                "artisan_id": aid,
+                "piece_id": pid,
+                "inquiry_id": inq_id,
+                "kind": kind,
+                "payload": copy.deepcopy(payload),
+                "payload_hash": p_hash,
+                "spoken_summary": summary,
+                "status": "pending",
+                "created_at": datetime.now(UTC),
+                "decided_at": None,
+            }
+            self.db.proposals[prop_id] = row
+            return FakeCursor([row])
+
+        if "FROM proposals WHERE artisan_id = %s AND status = 'pending'" in normalized:
+            (aid,) = args
+            match = next(
+                (
+                    p
+                    for p in self.db.proposals.values()
+                    if p["artisan_id"] == aid and p["status"] == "pending"
+                ),
+                None,
+            )
+            return FakeCursor([match] if match is not None else [])
+
+        if "FROM proposals WHERE id = %s AND artisan_id = %s" in normalized:
+            prop_id, aid = args
+            row = self.db.proposals.get(prop_id)
+            if row is not None and row["artisan_id"] == aid:
+                return FakeCursor([row])
+            return FakeCursor([])
+
+        if normalized.startswith("UPDATE proposals SET status = %s"):
+            status_val, prop_id, aid, _ = args
+            prop = self.db.proposals.get(prop_id)
+            if prop is None or prop["artisan_id"] != aid or prop["status"] != "pending":
+                return FakeCursor([])
+            if status_val == "approved":
+                has_haan = any(
+                    app["proposal_id"] == prop_id
+                    and app["artisan_id"] == aid
+                    and app["decision"] == "HAAN"
+                    and app["payload_hash"] == prop["payload_hash"]
+                    for app in self.db.approvals
+                )
+                if not has_haan:
+                    return FakeCursor([])
+            prop["status"] = status_val
+            prop["decided_at"] = datetime.now(UTC)
+            return FakeCursor([prop])
+
+        if normalized.startswith("INSERT INTO approvals"):
+            aid, prop_id, p_hash, decision, utt, audio_key, channel = args
+            row = {
+                "id": uuid4(),
+                "artisan_id": aid,
+                "proposal_id": prop_id,
+                "payload_hash": p_hash,
+                "decision": decision,
+                "utterance_native": utt,
+                "audio_key": audio_key,
+                "channel": channel,
+                "created_at": datetime.now(UTC),
+            }
+            self.db.approvals.append(row)
+            return FakeCursor([row])
+
+        if "FROM approvals WHERE artisan_id = %s AND proposal_id = %s" in normalized:
+            aid, prop_id = args
+            rows = [
+                app
+                for app in self.db.approvals
+                if app["artisan_id"] == aid and app["proposal_id"] == prop_id
+            ]
+            return FakeCursor(rows)
+
+        if normalized.startswith("INSERT INTO sessions"):
+            aid, active_piece_id, locale, channel = args
+            now = datetime.now(UTC)
+            row = {
+                "id": uuid4(),
+                "artisan_id": aid,
+                "active_piece_id": active_piece_id,
+                "locale": locale,
+                "channel": channel,
+                "created_at": now,
+                "updated_at": now,
+            }
+            self.db.sessions[row["id"]] = row
+            return FakeCursor([row])
+
+        if "FROM sessions WHERE id = %s AND artisan_id = %s" in normalized:
+            sid, aid = args
+            row = self.db.sessions.get(sid)
+            if row is not None and row["artisan_id"] == aid:
+                return FakeCursor([row])
+            return FakeCursor([])
+
+        if normalized.startswith("INSERT INTO messages"):
+            aid, sid, role, content_native, content_en, locale, agent_name = args
+            row = {
+                "id": uuid4(),
+                "artisan_id": aid,
+                "session_id": sid,
+                "role": role,
+                "content_native": content_native,
+                "content_en": content_en,
+                "locale": locale,
+                "agent_name": agent_name,
+                "created_at": datetime.now(UTC),
+            }
+            self.db.messages.append(row)
+            return FakeCursor([row])
+
+        if normalized.startswith("INSERT INTO agent_events"):
+            aid, sid, pid, agent_name, latency_ms, tokens, in_txt, out_txt, meta = args
+            row = {
+                "id": uuid4(),
+                "artisan_id": aid,
+                "session_id": sid,
+                "piece_id": pid,
+                "agent_name": agent_name,
+                "latency_ms": latency_ms,
+                "tokens": tokens,
+                "input_text": in_txt,
+                "output_text": out_txt,
+                "metadata": copy.deepcopy(meta),
+                "created_at": datetime.now(UTC),
+            }
+            self.db.agent_events.append(row)
             return FakeCursor([row])
 
         if "FROM comparables WHERE" in normalized:

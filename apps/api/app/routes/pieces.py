@@ -11,7 +11,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.db.repos import pieces
 from app.deps import (
-    DEFAULT_MAX_PHOTO_BYTES,
     ArtisanDep,
     ConnDep,
     PieceOut,
@@ -22,7 +21,6 @@ from app.deps import (
     encode_cursor,
     make_photo_key,
     serialize_piece,
-    setting_int,
 )
 
 router = APIRouter(prefix="/api/v1/pieces", tags=["pieces"])
@@ -246,12 +244,7 @@ def create_photo_upload_url(
             "content_type must be image/jpeg, image/png, or image/webp",
         )
 
-    max_photo_bytes = setting_int(
-        settings,
-        "max_photo_bytes",
-        "MAX_PHOTO_BYTES",
-        DEFAULT_MAX_PHOTO_BYTES,
-    )
+    max_photo_bytes = settings.max_photo_bytes
     if body.bytes <= 0 or body.bytes > max_photo_bytes:
         raise api_error(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -261,6 +254,7 @@ def create_photo_upload_url(
 
     photo_key = make_photo_key(artisan.id, piece_id, ext)
     presigned = storage.presign_put(
+        artisan.id,
         photo_key,
         content_type=body.content_type,
         max_bytes=body.bytes,
@@ -338,13 +332,8 @@ async def register_photo(
 
     _validate_piece_photo_key(artisan.id, piece_id, body.photo_key)
 
-    max_photo_bytes = setting_int(
-        settings,
-        "max_photo_bytes",
-        "MAX_PHOTO_BYTES",
-        DEFAULT_MAX_PHOTO_BYTES,
-    )
-    info = await storage.head(body.photo_key)
+    max_photo_bytes = settings.max_photo_bytes
+    info = await storage.head(artisan.id, body.photo_key)
     if info is None:
         raise api_error(
             status.HTTP_404_NOT_FOUND,
@@ -368,7 +357,7 @@ async def register_photo(
             "Uploaded photo has unsupported content_type",
         )
 
-    data = await storage.get_bytes(body.photo_key)
+    data = await storage.get_bytes(artisan.id, body.photo_key)
     if len(data) <= 0 or len(data) > max_photo_bytes:
         raise api_error(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -429,5 +418,5 @@ def get_photo_signed_url(
     if not photo_key.startswith(expected_prefix) or photo_key not in registered_keys:
         raise api_error(status.HTTP_404_NOT_FOUND, "not_found", "Photo not found for piece")
 
-    signed_url = storage.presign_get(photo_key, expires=_PRESIGN_EXPIRES_SECONDS)
+    signed_url = storage.presign_get(artisan.id, photo_key, expires=_PRESIGN_EXPIRES_SECONDS)
     return PhotoSignedUrlResponse(url=str(signed_url), expires_in=_PRESIGN_EXPIRES_SECONDS)

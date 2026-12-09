@@ -6,12 +6,21 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from app.agents.base import AgentResult, Ctx, Intent, ProposalDraft
-from app.agents.coordinator import Deps
 from app.agents.registry import AgentRegistry
 from app.db.repos import proposals
+from app.deps import (
+    current_artisan,
+    get_agent_registry,
+    get_clock,
+    get_conn,
+    get_llm,
+    get_redis,
+    get_storage,
+    get_stt,
+    get_tts,
+)
 from app.domain.approval import payload_hash
 from app.main import create_app
-from app.routes.turn import _current_artisan, _deps, _redis_dep
 from tests.agents.fakes import (
     FakeLLM,
     FakePriceAgent,
@@ -39,18 +48,19 @@ def _make_client(
     now: datetime | None = None,
 ) -> TestClient:
     app = create_app()
-    deps = Deps(
-        conn=lambda: conn,
-        llm=llm if llm is not None else FakeLLM(),
-        stt=stt if stt is not None else FakeSTT(),
-        tts=tts if tts is not None else FakeTTS(),
-        storage=storage if storage is not None else FakeStorage(),
-        agents=agents if agents is not None else AgentRegistry(),
-        clock=lambda: now or conn.now,
+    app.dependency_overrides[current_artisan] = lambda: artisan
+    app.dependency_overrides[get_conn] = lambda: conn
+    app.dependency_overrides[get_llm] = lambda: llm if llm is not None else FakeLLM()
+    app.dependency_overrides[get_stt] = lambda: stt if stt is not None else FakeSTT()
+    app.dependency_overrides[get_tts] = lambda: tts if tts is not None else FakeTTS()
+    app.dependency_overrides[get_storage] = (
+        lambda: storage if storage is not None else FakeStorage()
     )
-    app.dependency_overrides[_current_artisan] = lambda: artisan
-    app.dependency_overrides[_deps] = lambda: deps
-    app.dependency_overrides[_redis_dep] = lambda: redis
+    app.dependency_overrides[get_agent_registry] = (
+        lambda: agents if agents is not None else AgentRegistry()
+    )
+    app.dependency_overrides[get_clock] = lambda: (lambda: now or conn.now)
+    app.dependency_overrides[get_redis] = lambda: redis
     return TestClient(app)
 
 

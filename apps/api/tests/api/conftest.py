@@ -21,10 +21,12 @@ class FakeSettings:
     app_env: str = "development"
     demo_mode: bool = True
     demo_otp: str = "123456"
+    jwt_secret: str = "test-jwt-secret"
     admin_phones: str = "+919999999999"
     session_ttl_seconds: int = 3600
     otp_ttl_seconds: int = 600
     max_photo_bytes: int = 8 * 1024 * 1024
+    stt_min_confidence: float = 0.5
     redis_url: str = "redis://localhost:6379/0"
     provenance_key_path: str = ""
 

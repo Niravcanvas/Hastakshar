@@ -22,7 +22,7 @@ def hash_code(
     resolved_secret = secret if secret is not None else get_settings().jwt_secret
     if not resolved_secret:
         raise ValueError("JWT secret must not be empty")
-    message = f"{challenge_id}:{code}".encode("utf-8")
+    message = f"{challenge_id}:{code}".encode()
     return hmac.new(
         resolved_secret.encode("utf-8"),
         message,

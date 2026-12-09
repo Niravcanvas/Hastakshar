@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import io
 from typing import Any
 from uuid import uuid4
@@ -9,6 +10,8 @@ from botocore.exceptions import ClientError
 
 from app.config import Settings
 from app.services.storage import ObjectInfo, PresignedPut, S3Storage, StorageError, key_for
+from tests.agents.fakes import FakeStorage as AgentFakeStorage
+from tests.fakes import FakeStorage as ApiFakeStorage
 
 
 class _StubS3Client:
@@ -148,3 +151,38 @@ async def test_s3_storage_presign_put_get_head_roundtrip() -> None:
     )
     with pytest.raises(StorageError):
         await storage.head(aid, key)
+
+
+async def test_fake_storages_match_s3_storage_signatures_and_scoping() -> None:
+    methods = ("presign_put", "presign_get", "head", "put_bytes", "get_bytes")
+
+    def _normalized_params(sig: inspect.Signature) -> list[tuple[str, Any, Any]]:
+        return [
+            (p.name, p.kind, p.default)
+            for name, p in sig.parameters.items()
+            if name != "self"
+        ]
+
+    for fake_cls in (ApiFakeStorage, AgentFakeStorage):
+        fake = fake_cls()
+        for name in methods:
+            real_fn = getattr(S3Storage, name)
+            fake_fn = getattr(fake_cls, name)
+            assert inspect.iscoroutinefunction(fake_fn) is inspect.iscoroutinefunction(real_fn)
+            assert _normalized_params(inspect.signature(fake_fn)) == _normalized_params(
+                inspect.signature(real_fn)
+            )
+
+        aid1 = uuid4()
+        aid2 = uuid4()
+        foreign_key = key_for(aid2, kind="piece", piece_id=uuid4(), ext="jpg")
+        with pytest.raises(StorageError):
+            fake.presign_put(aid1, foreign_key, content_type="image/jpeg", max_bytes=1024)
+        with pytest.raises(StorageError):
+            fake.presign_get(aid1, foreign_key)
+        with pytest.raises(StorageError):
+            await fake.head(aid1, foreign_key)
+        with pytest.raises(StorageError):
+            await fake.put_bytes(aid1, foreign_key, b"x", content_type="image/jpeg")
+        with pytest.raises(StorageError):
+            await fake.get_bytes(aid1, foreign_key)

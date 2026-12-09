@@ -1,14 +1,9 @@
 from __future__ import annotations
 
-import contextlib
-import importlib
 import inspect
 import json
 import logging
-from collections.abc import AsyncIterator, Callable
-from contextlib import AsyncExitStack
-from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
@@ -30,8 +25,20 @@ from app.agents.base import (
     parse_utc_datetime,
 )
 from app.agents.coordinator import Deps, handle_turn, open_conn
-from app.agents.registry import default_registry
 from app.db.repos import approvals, proposals
+from app.deps import (
+    AgentRegistryDep,
+    ArtisanDep,
+    ClockDep,
+    ConnFactoryDep,
+    LLMDep,
+    RedisDep,
+    SettingsDep,
+    StorageDep,
+    STTDep,
+    TTSDep,
+    tx_context,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -80,157 +87,30 @@ def _extract_artisan_id(artisan: Any) -> UUID:
     return raw if isinstance(raw, UUID) else UUID(str(raw))
 
 
-async def _close_sync_gen(gen: Any) -> None:
-    gen.close()
+def _get_turn_deps(
+    conn_factory: ConnFactoryDep,
+    llm: LLMDep,
+    stt: STTDep,
+    tts: TTSDep,
+    storage: StorageDep,
+    agents: AgentRegistryDep,
+    clock: ClockDep,
+    settings: SettingsDep,
+) -> Deps:
+    """Assemble coordinator Deps from app.deps providers."""
+    return Deps(
+        conn=conn_factory,
+        llm=llm,
+        stt=stt,
+        tts=tts,
+        storage=storage,
+        agents=agents,
+        clock=clock,
+        stt_min_confidence=settings.stt_min_confidence,
+    )
 
 
-async def _close_async_gen(agen: Any) -> None:
-    await agen.aclose()
-
-
-async def _resolve_dep(target: Any, request: Request, stack: AsyncExitStack) -> Any:
-    overrides = getattr(request.app, "dependency_overrides", {})
-    fn = overrides.get(target, target)
-    sig = inspect.signature(fn)
-    kwargs: dict[str, Any] = {}
-
-    for param in sig.parameters.values():
-        default = param.default
-        if param.name == "request" or param.annotation is Request:
-            kwargs[param.name] = request
-        elif hasattr(default, "dependency"):
-            sub = default.dependency
-            if sub is not None:
-                kwargs[param.name] = await _resolve_dep(sub, request, stack)
-        elif hasattr(default, "convert_underscores"):
-            alias = getattr(default, "alias", None)
-            if alias:
-                header_name = alias
-            elif getattr(default, "convert_underscores", True):
-                header_name = param.name.replace("_", "-")
-            else:
-                header_name = param.name
-            val = request.headers.get(header_name)
-            if val is not None:
-                kwargs[param.name] = val
-            else:
-                inner_default = getattr(default, "default", inspect.Parameter.empty)
-                if inner_default is Ellipsis:
-                    raise HTTPException(
-                        status_code=status.HTTP_401_UNAUTHORIZED,
-                        detail=f"Missing required header: {header_name}",
-                    )
-                if (
-                    inner_default is not inspect.Parameter.empty
-                    and type(inner_default).__name__ != "PydanticUndefinedType"
-                ):
-                    kwargs[param.name] = inner_default
-
-    result = fn(**kwargs)
-    if inspect.isasyncgen(result):
-        val = await anext(result)
-        stack.push_async_callback(_close_async_gen, result)
-        return val
-    if inspect.isgenerator(result):
-        val = next(result)
-        stack.push_async_callback(_close_sync_gen, result)
-        return val
-    if inspect.isawaitable(result):
-        return await result
-    return result
-
-
-async def _current_artisan(request: Request) -> AsyncIterator[Any]:
-    """Resolve authenticated artisan lazily from app.deps.current_artisan."""
-    try:
-        app_deps = importlib.import_module("app.deps")
-    except ImportError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Authentication service unavailable",
-        ) from exc
-
-    fn = getattr(app_deps, "current_artisan", None)
-    if fn is None:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Authentication dependency missing",
-        )
-
-    async with AsyncExitStack() as stack:
-        yield await _resolve_dep(fn, request, stack)
-
-
-def _wrap_conn_factory(app_deps: Any) -> Callable[[], Any]:
-    candidate = getattr(app_deps, "get_conn", None) or getattr(app_deps, "conn_factory", None)
-    if candidate is None:
-        from app.db.pool import get_conn
-
-        return get_conn
-    if inspect.isgeneratorfunction(candidate):
-        return contextlib.contextmanager(candidate)
-    return candidate
-
-
-async def _resolve_optional_service(
-    app_deps: Any,
-    names: tuple[str, ...],
-    request: Request,
-    stack: AsyncExitStack,
-) -> Any:
-    for name in names:
-        member = getattr(app_deps, name, None)
-        if member is None:
-            continue
-        try:
-            return await _resolve_dep(member, request, stack) if callable(member) else member
-        except Exception:
-            return None
-    return None
-
-
-async def _deps(request: Request) -> AsyncIterator[Deps]:
-    """Lazily assemble coordinator Deps from app.deps providers."""
-    try:
-        app_deps = importlib.import_module("app.deps")
-    except ImportError as exc:
-        raise UpstreamUnavailableError("Backend dependencies module unavailable") from exc
-
-    async with AsyncExitStack() as stack:
-        custom_factory = getattr(app_deps, "get_turn_deps", None)
-        if callable(custom_factory):
-            yield await _resolve_dep(custom_factory, request, stack)
-            return
-
-        llm = await _resolve_optional_service(app_deps, ("get_llm", "llm"), request, stack)
-        stt = await _resolve_optional_service(app_deps, ("get_stt", "stt"), request, stack)
-        tts = await _resolve_optional_service(app_deps, ("get_tts", "tts"), request, stack)
-        storage = await _resolve_optional_service(
-            app_deps, ("get_storage", "storage"), request, stack
-        )
-        conn_factory = _wrap_conn_factory(app_deps)
-        clock = getattr(app_deps, "clock", None) or (lambda: datetime.now(UTC))
-        yield Deps(
-            conn=conn_factory,
-            llm=llm,
-            stt=stt,
-            tts=tts,
-            storage=storage,
-            agents=default_registry(),
-            clock=clock,
-        )
-
-
-async def _redis_dep(request: Request) -> AsyncIterator[Any]:
-    """Lazily resolve Redis client from app.deps if available, else None."""
-    try:
-        app_deps = importlib.import_module("app.deps")
-    except ImportError:
-        yield None
-        return
-
-    async with AsyncExitStack() as stack:
-        yield await _resolve_optional_service(app_deps, ("get_redis", "redis"), request, stack)
+TurnDeps = Annotated[Deps, Depends(_get_turn_deps)]
 
 
 def _parse_uuid(value: Any, field_name: str) -> UUID | None:
@@ -391,10 +271,10 @@ async def _write_idempotent_response(
 @router.post("/turn", response_model=TurnResult)
 async def post_turn(
     request: Request,
-    artisan: Any = Depends(_current_artisan),
-    deps: Deps = Depends(_deps),
-    redis_client: Any = Depends(_redis_dep),
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    artisan: ArtisanDep,
+    deps: TurnDeps,
+    redis_client: RedisDep,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> TurnResult | JSONResponse:
     """Handle one artisan voice, text, or Haan/Na button turn.
 
@@ -434,36 +314,32 @@ async def post_turn(
 
 @router.get("/proposals/pending", response_model=ProposalView)
 async def get_pending_proposal(
-    artisan: Any = Depends(_current_artisan),
-    deps: Deps = Depends(_deps),
+    artisan: ArtisanDep,
+    conn_factory: ConnFactoryDep,
+    clock: ClockDep,
 ) -> ProposalView | JSONResponse:
     """Return the authenticated artisan's single active pending proposal, or 404."""
     artisan_id = _extract_artisan_id(artisan)
-    with open_conn(deps.conn) as conn:
-        row = proposals.get_pending(conn, artisan_id)
-        if row is None:
-            return _error_response(
-                status.HTTP_404_NOT_FOUND, "not_found", "No pending proposal"
-            )
-        if parse_utc_datetime(deps.clock()) >= parse_utc_datetime(row["created_at"]) + PROPOSAL_TTL:
-            tx_ctx = (
-                conn.transaction()
-                if hasattr(conn, "transaction")
-                else contextlib.nullcontext()
-            )
-            with tx_ctx:
+    with open_conn(conn_factory) as conn:
+        with tx_context(conn):
+            row = proposals.get_pending(conn, artisan_id)
+            if row is None:
+                return _error_response(
+                    status.HTTP_404_NOT_FOUND, "not_found", "No pending proposal"
+                )
+            if parse_utc_datetime(clock()) >= parse_utc_datetime(row["created_at"]) + PROPOSAL_TTL:
                 proposals.mark_decided(conn, artisan_id, row["id"], "expired")
-            return _error_response(
-                status.HTTP_404_NOT_FOUND, "not_found", "No pending proposal"
-            )
-        return ProposalView.from_row(row)
+                return _error_response(
+                    status.HTTP_404_NOT_FOUND, "not_found", "No pending proposal"
+                )
+            return ProposalView.from_row(row)
 
 
 @router.get("/proposals/{proposal_id}", response_model=ProposalDetailView)
 async def get_proposal(
     proposal_id: str,
-    artisan: Any = Depends(_current_artisan),
-    deps: Deps = Depends(_deps),
+    artisan: ArtisanDep,
+    conn_factory: ConnFactoryDep,
 ) -> ProposalDetailView | JSONResponse:
     """Return a single proposal and its approval history scoped to the authenticated artisan."""
     try:
@@ -476,11 +352,12 @@ async def get_proposal(
         )
 
     artisan_id = _extract_artisan_id(artisan)
-    with open_conn(deps.conn) as conn:
-        row = proposals.get(conn, artisan_id, parsed_id)
-        if row is None:
-            return _error_response(
-                status.HTTP_404_NOT_FOUND, "not_found", "Proposal not found"
-            )
-        app_rows = approvals.list_for_proposal(conn, artisan_id, parsed_id)
-        return ProposalDetailView.from_rows(row, app_rows)
+    with open_conn(conn_factory) as conn:
+        with tx_context(conn):
+            row = proposals.get(conn, artisan_id, parsed_id)
+            if row is None:
+                return _error_response(
+                    status.HTTP_404_NOT_FOUND, "not_found", "Proposal not found"
+                )
+            app_rows = approvals.list_for_proposal(conn, artisan_id, parsed_id)
+            return ProposalDetailView.from_rows(row, app_rows)

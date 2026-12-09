@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import UUID, uuid4
 
 import psycopg.errors
@@ -10,7 +12,7 @@ import pytest
 from app.agents.base import AgentResult, Ctx, Intent, ProposalPendingError, TurnInput
 from app.agents.coordinator import Deps, handle_turn
 from app.agents.registry import AgentRegistry, default_registry
-from app.db.repos import proposals
+from app.db.repos import pieces, proposals, sessions
 from app.domain.approval import Approval as DomainApproval
 from app.domain.approval import Decision, can_execute, payload_hash
 from app.domain.approval import Proposal as DomainProposal
@@ -614,3 +616,242 @@ async def test_cross_artisan_piece_and_proposal_never_leak_or_call_other_artisan
         )
 
     _assert_all_sql_scoped(conn, artisan_a["id"], forbidden_artisan_id=artisan_b["id"])
+
+
+async def test_g1_haan_permission_error_rolls_back_savepoint_and_marks_rejected() -> None:
+    conn = RecordingConn()
+    artisan = make_artisan(locale="hi-IN")
+    artisan_id = artisan["id"]
+    piece = conn.seed_piece(artisan_id, stage="PRICED", price_inr=None, cost_floor_inr=None)
+    payload = {"piece_id": str(piece["id"]), "price_inr": "1200", "cost_floor_inr": "1900"}
+    prop = conn.seed_pending_proposal(
+        artisan_id,
+        piece_id=piece["id"],
+        kind="price",
+        payload=payload,
+        payload_hash=payload_hash(payload),
+        spoken_summary="1200 rupaye, haan?",
+    )
+
+    class _PartialWriteFailingExecutor:
+        name = "mol"
+
+        async def handle(self, ctx: Ctx, intent: Intent, utterance: str) -> AgentResult:
+            raise AssertionError("handle should not be called")
+
+        async def execute_proposal(self, ctx: Ctx, proposal: Mapping[str, Any]) -> AgentResult:
+            _ = proposal
+            pieces.update_fields(
+                ctx.conn,
+                artisan_id,
+                piece["id"],
+                price_inr=Decimal("1200"),
+                cost_floor_inr=Decimal("1900"),
+            )
+            raise PermissionError("Below cost floor")
+
+    registry = AgentRegistry()
+    registry.register(Intent.PRICE, _PartialWriteFailingExecutor(), proposal_kinds=("price",))
+    llm = FakeLLM(text_responses=["Satyaapan fail hua, koi badlav nahi hua."])
+    deps = _build_deps(conn, llm=llm, agents=registry)
+
+    result = await handle_turn(
+        deps,
+        artisan,
+        TurnInput(piece_id=piece["id"], text="haan"),
+    )
+
+    assert conn.pieces[piece["id"]]["price_inr"] is None
+    assert conn.pieces[piece["id"]]["cost_floor_inr"] is None
+    assert conn.pieces[piece["id"]]["stage"] == "PRICED"
+    assert conn.approvals == []
+    assert conn.proposals[prop["id"]]["status"] == "rejected"
+    assert result.proposal is None
+    assert "no changes" in result.reply.text_en.lower()
+    assert any(
+        ev["metadata"].get("reason") == "executor_refused" and ev["metadata"].get("ok") is False
+        for ev in conn.agent_events
+    )
+
+
+async def test_g2_haan_loads_proposal_piece_and_never_falls_back_to_session_piece() -> None:
+    conn = RecordingConn()
+    artisan = make_artisan(locale="hi-IN")
+    artisan_id = artisan["id"]
+    session_piece = conn.seed_piece(artisan_id, stage="DRAFT", title="Session Piece")
+    proposal_piece = conn.seed_piece(artisan_id, stage="PRICED", title="Proposal Piece")
+
+    payload = {
+        "piece_id": str(proposal_piece["id"]),
+        "price_inr": "2600",
+        "cost_floor_inr": "1900",
+    }
+    conn.seed_pending_proposal(
+        artisan_id,
+        piece_id=proposal_piece["id"],
+        kind="price",
+        payload=payload,
+        payload_hash=payload_hash(payload),
+        spoken_summary="2600 rupaye?",
+    )
+
+    seen_pieces: list[dict[str, Any] | None] = []
+
+    class _SpyPriceAgent(FakePriceAgent):
+        async def execute_proposal(self, ctx: Ctx, proposal: Mapping[str, Any]) -> AgentResult:
+            seen_pieces.append(ctx.piece)
+            return await super().execute_proposal(ctx, proposal)
+
+    registry = AgentRegistry()
+    registry.register(Intent.PRICE, _SpyPriceAgent(), proposal_kinds=("price",))
+    deps = _build_deps(conn, agents=registry)
+
+    result = await handle_turn(
+        deps,
+        artisan,
+        TurnInput(piece_id=session_piece["id"], text="haan"),
+    )
+
+    assert len(seen_pieces) == 1
+    assert seen_pieces[0] is not None
+    assert seen_pieces[0]["id"] == proposal_piece["id"]
+    assert conn.pieces[proposal_piece["id"]]["stage"] == "APPROVED"
+    assert conn.pieces[proposal_piece["id"]]["price_inr"] == Decimal("2600")
+    assert conn.pieces[session_piece["id"]]["stage"] == "DRAFT"
+    assert conn.pieces[session_piece["id"]]["price_inr"] is None
+    assert result.piece is not None and result.piece.id == proposal_piece["id"]
+
+    # Missing proposal piece_id must be refused even when session piece exists.
+    conn2 = RecordingConn()
+    session_piece2 = conn2.seed_piece(artisan_id, stage="PRICED", title="Session Piece 2")
+    missing_piece_id = uuid4()
+    payload2 = {
+        "piece_id": str(missing_piece_id),
+        "price_inr": "2600",
+        "cost_floor_inr": "1900",
+    }
+    prop2 = conn2.seed_pending_proposal(
+        artisan_id,
+        piece_id=missing_piece_id,
+        kind="price",
+        payload=payload2,
+        payload_hash=payload_hash(payload2),
+        spoken_summary="2600?",
+    )
+    spy2 = _SpyPriceAgent()
+    reg2 = AgentRegistry()
+    reg2.register(Intent.PRICE, spy2, proposal_kinds=("price",))
+    res2 = await handle_turn(
+        _build_deps(
+            conn2,
+            llm=FakeLLM(text_responses=["Piece nahi mila, koi badlav nahi."]),
+            agents=reg2,
+        ),
+        artisan,
+        TurnInput(piece_id=session_piece2["id"], text="haan"),
+    )
+    assert spy2.executed_proposals == []
+    assert conn2.pieces[session_piece2["id"]]["stage"] == "PRICED"
+    assert conn2.pieces[session_piece2["id"]]["price_inr"] is None
+    assert conn2.proposals[prop2["id"]]["status"] == "rejected"
+    assert res2.piece is None
+    assert any(
+        ev["metadata"].get("reason") == "piece_not_found" for ev in conn2.agent_events
+    )
+
+
+async def test_g3_no_tx_across_network_and_approval_commits_before_tts_and_persist(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    conn = RecordingConn()
+    artisan = make_artisan(locale="hi-IN")
+    piece = conn.seed_piece(artisan["id"], stage="DRAFT")
+    tx_depths: list[tuple[str, int]] = []
+
+    class _TxCheckingSTT(FakeSTT):
+        async def transcribe(
+            self, audio: bytes, *, content_type: str, lang_hint: str | None
+        ) -> FakeTranscript:
+            tx_depths.append(("stt", conn.in_transaction))
+            return await super().transcribe(audio, content_type=content_type, lang_hint=lang_hint)
+
+    class _TxCheckingLLM(FakeLLM):
+        async def complete_json(self, **kwargs: Any) -> Any:
+            tx_depths.append(("llm_json", conn.in_transaction))
+            return await super().complete_json(**kwargs)
+
+        async def complete_text(self, **kwargs: Any) -> str:
+            tx_depths.append(("llm_text", conn.in_transaction))
+            return await super().complete_text(**kwargs)
+
+    class _TxCheckingTTS(FakeTTS):
+        async def synthesize(self, text: str, *, lang: str) -> Any:
+            tx_depths.append(("tts", conn.in_transaction))
+            return await super().synthesize(text, lang=lang)
+
+    deps = _build_deps(
+        conn,
+        stt=_TxCheckingSTT([FakeTranscript(text="photo dekho", lang="hi-IN", confidence=0.95)]),
+        llm=_TxCheckingLLM(
+            json_responses=[{"intent": "photos"}],
+            text_responses=["Yeh kadam abhi uplabdh nahi hai."],
+        ),
+        tts=_TxCheckingTTS(),
+    )
+    await handle_turn(
+        deps,
+        artisan,
+        TurnInput(piece_id=piece["id"], audio=b"webm-bytes", audio_content_type="audio/webm"),
+    )
+    assert tx_depths == [("stt", 0), ("llm_json", 0), ("llm_text", 0), ("tts", 0)]
+
+    # Approval + execution commits before TTS and survives a persist failure.
+    conn2 = RecordingConn()
+    piece2 = conn2.seed_piece(artisan["id"], stage="PRICED")
+    payload = {"piece_id": str(piece2["id"]), "price_inr": "2600", "cost_floor_inr": "1900"}
+    prop = conn2.seed_pending_proposal(
+        artisan["id"],
+        piece_id=piece2["id"],
+        kind="price",
+        payload=payload,
+        payload_hash=payload_hash(payload),
+        spoken_summary="2600 rupaye?",
+    )
+    observed_before_tts: list[tuple[int, int, str, str]] = []
+
+    class _PreTTSObserver(FakeTTS):
+        async def synthesize(self, text: str, *, lang: str) -> Any:
+            observed_before_tts.append(
+                (
+                    conn2.in_transaction,
+                    conn2.committed_count,
+                    conn2.proposals[prop["id"]]["status"],
+                    conn2.pieces[piece2["id"]]["stage"],
+                )
+            )
+            return await super().synthesize(text, lang=lang)
+
+    def _boom_add_message(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        raise RuntimeError("DB persist boom")
+
+    monkeypatch.setattr(sessions, "add_message", _boom_add_message)
+    reg2 = AgentRegistry()
+    reg2.register(Intent.PRICE, FakePriceAgent(), proposal_kinds=("price",))
+    deps2 = _build_deps(conn2, tts=_PreTTSObserver(), agents=reg2)
+
+    with pytest.raises(RuntimeError, match="DB persist boom"):
+        await handle_turn(deps2, artisan, TurnInput(piece_id=piece2["id"], text="haan"))
+
+    assert observed_before_tts
+    tx_depth, committed, prop_status, piece_stage = observed_before_tts[0]
+    assert tx_depth == 0
+    assert committed >= 1
+    assert prop_status == "approved"
+    assert piece_stage == "APPROVED"
+
+    # Persist failure must not roll back the committed approval or piece update.
+    assert conn2.proposals[prop["id"]]["status"] == "approved"
+    assert len(conn2.approvals) == 1
+    assert conn2.approvals[0]["decision"] == "HAAN"
+    assert conn2.pieces[piece2["id"]]["stage"] == "APPROVED"
+    assert conn2.pieces[piece2["id"]]["price_inr"] == Decimal("2600")

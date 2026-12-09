@@ -135,12 +135,31 @@ def _is_unique_violation(exc: Exception) -> bool:
     return exc.__class__.__name__ == "UniqueViolation"
 
 
+def _tx(conn: Any) -> Any:
+    return conn.transaction() if hasattr(conn, "transaction") else contextlib.nullcontext()
+
+
 @contextmanager
 def open_conn(conn_or_factory: Any) -> Iterator[Any]:
     """Yield a DB connection from a connection object, factory, or context manager."""
     if callable(conn_or_factory):
         resource = conn_or_factory()
-        if (
+        if inspect.isgenerator(resource):
+            try:
+                yield next(resource)
+            except BaseException as exc:
+                try:
+                    resource.throw(exc)
+                except StopIteration:
+                    return
+            else:
+                try:
+                    next(resource)
+                except StopIteration:
+                    pass
+            finally:
+                resource.close()
+        elif (
             hasattr(resource, "__enter__")
             and hasattr(resource, "__exit__")
             and not hasattr(resource, "execute")
@@ -264,6 +283,27 @@ class _StepOutcome:
     needs: NeedsKind | None = None
     proposal: ProposalView | None = None
     agent_name: str = "coordinator"
+    piece_id: UUID | None = None
+    override_piece: bool = False
+
+
+@dataclass(slots=True)
+class _DeferredReply:
+    instruction: str
+    fallback_en: str
+    default_needs: NeedsKind | None = None
+    proposal: ProposalView | None = None
+    agent_name: str = "approval_gate"
+    piece_id: UUID | None = None
+    override_piece: bool = False
+
+
+@dataclass(slots=True)
+class _ReplyAudioResult:
+    audio_url: str | None
+    latency_ms: int
+    ok: bool = True
+    extra: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -288,15 +328,44 @@ async def _archive_input_audio(
     ext = _audio_ext(content_type)
     key = f"artisans/{artisan_id}/audio/{turn_id}-in.{ext}"
     try:
-        await storage.put_bytes(key, audio, content_type=content_type)
+        await storage.put_bytes(artisan_id, key, audio, content_type=content_type)
         return key
     except Exception:
         return None
 
 
+def _record_input_event(
+    deps: Deps,
+    *,
+    artisan_id: UUID,
+    session_id: UUID,
+    piece_id: UUID | None,
+    turn_id: UUID,
+    agent_name: str,
+    latency_ms: int,
+    provider: str | None = None,
+    ok: bool = True,
+    extra: dict[str, Any] | None = None,
+) -> None:
+    with open_conn(deps.conn) as conn:
+        with _tx(conn):
+            _record_event(
+                conn,
+                artisan_id=artisan_id,
+                session_id=session_id,
+                piece_id=piece_id,
+                turn_id=turn_id,
+                step="input",
+                agent_name=agent_name,
+                latency_ms=latency_ms,
+                provider=provider,
+                ok=ok,
+                extra=extra,
+            )
+
+
 async def _step_input(
     deps: Deps,
-    conn: Any,
     *,
     artisan_id: UUID,
     session_id: UUID,
@@ -310,13 +379,12 @@ async def _step_input(
     degraded: list[DegradedFlag] = []
 
     if turn.channel == "button":
-        _record_event(
-            conn,
+        _record_input_event(
+            deps,
             artisan_id=artisan_id,
             session_id=session_id,
             piece_id=piece_id,
             turn_id=turn_id,
-            step="input",
             agent_name="coordinator",
             latency_ms=_elapsed_ms(started),
             extra={"channel": "button"},
@@ -324,13 +392,12 @@ async def _step_input(
         return _InputState("", locale, None, None, degraded)
 
     if turn.text is not None:
-        _record_event(
-            conn,
+        _record_input_event(
+            deps,
             artisan_id=artisan_id,
             session_id=session_id,
             piece_id=piece_id,
             turn_id=turn_id,
-            step="input",
             agent_name="coordinator",
             latency_ms=_elapsed_ms(started),
             extra={"channel": turn.channel},
@@ -344,13 +411,12 @@ async def _step_input(
     )
 
     if deps.stt is None:
-        _record_event(
-            conn,
+        _record_input_event(
+            deps,
             artisan_id=artisan_id,
             session_id=session_id,
             piece_id=piece_id,
             turn_id=turn_id,
-            step="input",
             agent_name="stt",
             latency_ms=_elapsed_ms(started),
             ok=False,
@@ -381,13 +447,12 @@ async def _step_input(
         )
     except Exception:
         degraded.append("stt_fallback")
-        _record_event(
-            conn,
+        _record_input_event(
+            deps,
             artisan_id=artisan_id,
             session_id=session_id,
             piece_id=piece_id,
             turn_id=turn_id,
-            step="input",
             agent_name="stt",
             latency_ms=_elapsed_ms(started),
             ok=False,
@@ -433,13 +498,12 @@ async def _step_input(
     )
     if is_low_conf:
         reason = "empty_transcript" if not cleaned_text else "low_confidence"
-        _record_event(
-            conn,
+        _record_input_event(
+            deps,
             artisan_id=artisan_id,
             session_id=session_id,
             piece_id=piece_id,
             turn_id=turn_id,
-            step="input",
             agent_name="stt",
             latency_ms=_elapsed_ms(started),
             provider=provider_str,
@@ -470,13 +534,12 @@ async def _step_input(
             ),
         )
 
-    _record_event(
-        conn,
+    _record_input_event(
+        deps,
         artisan_id=artisan_id,
         session_id=session_id,
         piece_id=piece_id,
         turn_id=turn_id,
-        step="input",
         agent_name="stt",
         latency_ms=_elapsed_ms(started),
         provider=provider_str,
@@ -484,24 +547,247 @@ async def _step_input(
     return _InputState(cleaned_text, resolved_locale, transcript, audio_key, degraded)
 
 
-async def _step_pending_proposal(
+def _uuid_or_none(value: Any) -> UUID | None:
+    if value is None:
+        return None
+    return value if isinstance(value, UUID) else UUID(str(value))
+
+
+async def _execute_haan_in_tx(
     deps: Deps,
     conn: Any,
     *,
     artisan: Any,
     artisan_id: UUID,
     session_id: UUID,
-    piece: dict[str, Any] | None,
+    piece_id: UUID | None,
+    prop_piece_id: UUID | None,
+    prop_piece: dict[str, Any] | None,
+    event_piece_id: UUID | None,
+    effective_piece_id: UUID | None,
+    turn_id: UUID,
+    started: float,
+    pending: dict[str, Any],
+    utterance_for_log: str | None,
+    audio_key: str | None,
+    approval_channel: str,
+    locale: str,
+) -> tuple[_StepOutcome | None, _DeferredReply | None]:
+    try:
+        expected_hash: str | None = payload_hash(pending["payload"])
+    except Exception:
+        expected_hash = None
+
+    pre_ok = expected_hash is not None and can_execute(
+        DomainProposal(status="approved", payload_hash=pending["payload_hash"]),
+        DomainApproval(decision=Decision.HAAN, payload_hash=expected_hash),
+        pending["payload"],
+    )
+    if not pre_ok:
+        proposals.mark_decided(conn, artisan_id, pending["id"], "rejected")
+        _record_event(
+            conn,
+            artisan_id=artisan_id,
+            session_id=session_id,
+            piece_id=event_piece_id,
+            turn_id=turn_id,
+            step="pending_proposal",
+            agent_name="approval_gate",
+            latency_ms=_elapsed_ms(started),
+            ok=False,
+            extra={
+                "proposal_id": str(pending["id"]),
+                "decision": "HAAN",
+                "reason": "hash_mismatch",
+            },
+        )
+        return None, _DeferredReply(
+            instruction=(
+                "Tell the artisan that the proposal verification hash did not match, "
+                "so the action was refused and nothing changed."
+            ),
+            fallback_en=(
+                "Proposal verification failed because the details changed. "
+                "No action was taken."
+            ),
+            piece_id=effective_piece_id,
+            override_piece=prop_piece_id is not None,
+        )
+
+    executor = deps.agents.get_for_proposal(pending["kind"])
+    if executor is None:
+        _record_event(
+            conn,
+            artisan_id=artisan_id,
+            session_id=session_id,
+            piece_id=event_piece_id,
+            turn_id=turn_id,
+            step="pending_proposal",
+            agent_name="approval_gate",
+            latency_ms=_elapsed_ms(started),
+            ok=False,
+            extra={
+                "proposal_id": str(pending["id"]),
+                "decision": "HAAN",
+                "reason": "no_executor",
+            },
+        )
+        return None, _DeferredReply(
+            instruction=(
+                "Tell the artisan honestly that executing this proposal step is not "
+                "available yet, so no changes were made."
+            ),
+            fallback_en="This proposal step is not available yet, so no changes were made.",
+            proposal=ProposalView.from_row(pending),
+            piece_id=effective_piece_id,
+            override_piece=prop_piece_id is not None,
+        )
+
+    if prop_piece_id is not None and prop_piece is None:
+        proposals.mark_decided(conn, artisan_id, pending["id"], "rejected")
+        _record_event(
+            conn,
+            artisan_id=artisan_id,
+            session_id=session_id,
+            piece_id=None,
+            turn_id=turn_id,
+            step="pending_proposal",
+            agent_name="approval_gate",
+            latency_ms=_elapsed_ms(started),
+            ok=False,
+            extra={
+                "proposal_id": str(pending["id"]),
+                "decision": "HAAN",
+                "reason": "piece_not_found",
+                "missing_piece_id": str(prop_piece_id),
+            },
+        )
+        return None, _DeferredReply(
+            instruction=(
+                "Tell the artisan honestly that the piece for this proposal could not "
+                "be found, so nothing was changed."
+            ),
+            fallback_en=(
+                "The piece for this proposal could not be found, so no changes were made."
+            ),
+            piece_id=None,
+            override_piece=True,
+        )
+
+    assert expected_hash is not None
+    executor_name = str(getattr(executor, "name", executor.__class__.__name__))
+    try:
+        with _tx(conn):
+            approval_row = approvals.append(
+                conn,
+                artisan_id,
+                proposal_id=pending["id"],
+                payload_hash=expected_hash,
+                decision="HAAN",
+                utterance_native=utterance_for_log,
+                audio_key=audio_key,
+                channel=approval_channel,
+            )
+            decided = proposals.mark_decided(conn, artisan_id, pending["id"], "approved")
+            post_ok = can_execute(
+                DomainProposal(status=decided["status"], payload_hash=decided["payload_hash"]),
+                DomainApproval(
+                    decision=Decision(approval_row["decision"]),
+                    payload_hash=approval_row["payload_hash"],
+                ),
+                decided["payload"],
+            )
+            if not post_ok:
+                raise PermissionError("Proposal failed post-approval verification")
+            exec_ctx = Ctx(
+                conn=conn,
+                artisan=artisan,
+                piece=prop_piece,
+                llm=deps.llm,
+                locale=locale,
+                turn_id=turn_id,
+                session_id=session_id,
+                clock=deps.clock,
+            )
+            exec_result = await executor.execute_proposal(exec_ctx, decided)
+    except PermissionError:
+        proposals.mark_decided(conn, artisan_id, pending["id"], "rejected")
+        _record_event(
+            conn,
+            artisan_id=artisan_id,
+            session_id=session_id,
+            piece_id=event_piece_id,
+            turn_id=turn_id,
+            step="pending_proposal",
+            agent_name=executor_name,
+            latency_ms=_elapsed_ms(started),
+            ok=False,
+            extra={
+                "proposal_id": str(pending["id"]),
+                "decision": "HAAN",
+                "reason": "executor_refused",
+            },
+        )
+        return None, _DeferredReply(
+            instruction=(
+                "Tell the artisan honestly that executing the proposal was refused "
+                "because verification failed, so nothing changed."
+            ),
+            fallback_en=(
+                "Proposal execution was refused because verification failed. "
+                "No changes were made."
+            ),
+            agent_name=executor_name,
+            piece_id=effective_piece_id,
+            override_piece=prop_piece_id is not None,
+        )
+
+    _record_event(
+        conn,
+        artisan_id=artisan_id,
+        session_id=session_id,
+        piece_id=event_piece_id,
+        turn_id=turn_id,
+        step="pending_proposal",
+        agent_name=executor_name,
+        latency_ms=_elapsed_ms(started),
+        tokens=exec_result.tokens,
+        extra={
+            "proposal_id": str(pending["id"]),
+            "decision": "HAAN",
+            "kind": pending["kind"],
+        },
+    )
+    return (
+        _StepOutcome(
+            reply_native=exec_result.reply_native,
+            reply_en=exec_result.reply_en,
+            needs=exec_result.needs,
+            proposal=None,
+            agent_name=executor_name,
+            piece_id=effective_piece_id,
+            override_piece=prop_piece_id is not None,
+        ),
+        None,
+    )
+
+
+async def _process_pending_in_tx(
+    deps: Deps,
+    conn: Any,
+    *,
+    artisan: Any,
+    artisan_id: UUID,
+    session_id: UUID,
     piece_id: UUID | None,
     turn_id: UUID,
     turn: TurnInput,
     utterance: str,
     locale: str,
     audio_key: str | None,
-) -> _StepOutcome | None:
-    started = time.monotonic()
+    started: float,
+) -> tuple[bool, _StepOutcome | None, _DeferredReply | None]:
     pending = proposals.get_pending(conn, artisan_id)
-
     if pending is None:
         if turn.channel == "button" and turn.proposal_id is not None:
             existing = proposals.get(conn, artisan_id, turn.proposal_id)
@@ -532,59 +818,68 @@ async def _step_pending_proposal(
             latency_ms=_elapsed_ms(started),
             extra={"pending": False},
         )
-        return None
+        return False, None, None
+
+    prop_piece_id = _uuid_or_none(pending.get("piece_id"))
+    prop_piece = pieces.get(conn, artisan_id, prop_piece_id) if prop_piece_id is not None else None
+    effective_piece_id = prop_piece_id if prop_piece_id is not None else piece_id
+    event_piece_id = prop_piece_id if prop_piece is not None else piece_id
 
     created_at = parse_utc_datetime(pending["created_at"])
-    now = parse_utc_datetime(deps.clock())
-    if now >= created_at + PROPOSAL_TTL:
+    if parse_utc_datetime(deps.clock()) >= created_at + PROPOSAL_TTL:
         proposals.mark_decided(conn, artisan_id, pending["id"], "expired")
         _record_event(
             conn,
             artisan_id=artisan_id,
             session_id=session_id,
-            piece_id=piece_id,
+            piece_id=event_piece_id,
             turn_id=turn_id,
             step="pending_proposal",
             agent_name="approval_gate",
             latency_ms=_elapsed_ms(started),
             extra={"proposal_id": str(pending["id"]), "decision": "EXPIRED"},
         )
-        reply_native, reply_en, needs = await _compose_reply(
-            deps.llm,
-            locale=locale,
-            instruction=(
-                "Tell the artisan that the previous proposal expired after 24 hours, "
-                "no changes were made, and they can start again."
-            ),
-            fallback_en=(
-                "The previous proposal expired after 24 hours, so no changes were made. "
-                "Please tell me what you would like to do next."
+        return (
+            True,
+            None,
+            _DeferredReply(
+                instruction=(
+                    "Tell the artisan that the previous proposal expired after 24 hours, "
+                    "no changes were made, and they can start again."
+                ),
+                fallback_en=(
+                    "The previous proposal expired after 24 hours, so no changes were made. "
+                    "Please tell me what you would like to do next."
+                ),
+                agent_name="coordinator",
+                piece_id=effective_piece_id,
+                override_piece=prop_piece_id is not None,
             ),
         )
-        return _StepOutcome(reply_native=reply_native, reply_en=reply_en, needs=needs)
+
+    if turn.channel == "button" and turn.proposal_id != UUID(str(pending["id"])):
+        existing = (
+            proposals.get(conn, artisan_id, turn.proposal_id)
+            if turn.proposal_id is not None
+            else None
+        )
+        _record_event(
+            conn,
+            artisan_id=artisan_id,
+            session_id=session_id,
+            piece_id=event_piece_id,
+            turn_id=turn_id,
+            step="pending_proposal",
+            agent_name="approval_gate",
+            latency_ms=_elapsed_ms(started),
+            ok=False,
+            extra={"reason": "button_proposal_mismatch"},
+        )
+        if existing is None:
+            raise ProposalNotFoundError("Proposal not found")
+        raise ProposalConflictError("Proposal does not match the active pending proposal")
 
     if turn.channel == "button":
-        if turn.proposal_id != UUID(str(pending["id"])):
-            existing = (
-                proposals.get(conn, artisan_id, turn.proposal_id)
-                if turn.proposal_id is not None
-                else None
-            )
-            _record_event(
-                conn,
-                artisan_id=artisan_id,
-                session_id=session_id,
-                piece_id=piece_id,
-                turn_id=turn_id,
-                step="pending_proposal",
-                agent_name="approval_gate",
-                latency_ms=_elapsed_ms(started),
-                ok=False,
-                extra={"reason": "button_proposal_mismatch"},
-            )
-            if existing is None:
-                raise ProposalNotFoundError("Proposal not found")
-            raise ProposalConflictError("Proposal does not match the active pending proposal")
         decision = Decision(turn.decision)
         approval_channel = "button"
         utterance_for_log: str | None = None
@@ -610,18 +905,26 @@ async def _step_pending_proposal(
             conn,
             artisan_id=artisan_id,
             session_id=session_id,
-            piece_id=piece_id,
+            piece_id=event_piece_id,
             turn_id=turn_id,
             step="pending_proposal",
             agent_name="approval_gate",
             latency_ms=_elapsed_ms(started),
             extra={"proposal_id": str(pending["id"]), "decision": "UNCLEAR"},
         )
-        return _StepOutcome(
-            reply_native=pending["spoken_summary"],
-            reply_en="I did not catch a clear yes or no. Please confirm the pending proposal.",
-            proposal=ProposalView.from_row(pending),
-            agent_name="approval_gate",
+        return (
+            True,
+            _StepOutcome(
+                reply_native=pending["spoken_summary"],
+                reply_en=(
+                    "I did not catch a clear yes or no. Please confirm the pending proposal."
+                ),
+                proposal=ProposalView.from_row(pending),
+                agent_name="approval_gate",
+                piece_id=effective_piece_id,
+                override_piece=prop_piece_id is not None,
+            ),
+            None,
         )
 
     if decision is Decision.NA:
@@ -640,244 +943,105 @@ async def _step_pending_proposal(
             conn,
             artisan_id=artisan_id,
             session_id=session_id,
-            piece_id=piece_id,
+            piece_id=event_piece_id,
             turn_id=turn_id,
             step="pending_proposal",
             agent_name="approval_gate",
             latency_ms=_elapsed_ms(started),
             extra={"proposal_id": str(pending["id"]), "decision": "NA"},
         )
-        reply_native, reply_en, needs = await _compose_reply(
-            deps.llm,
-            locale=locale,
-            instruction=(
-                "The artisan said no to the proposal and it was cancelled without changes. "
-                "Politely ask what they would like to change."
-            ),
-            fallback_en="Okay, I cancelled that proposal. What would you like to change?",
-        )
-        return _StepOutcome(
-            reply_native=reply_native,
-            reply_en=reply_en,
-            needs=needs,
-            agent_name="approval_gate",
-        )
-
-    # Decision.HAAN
-    try:
-        expected_hash: str | None = payload_hash(pending["payload"])
-    except Exception:
-        expected_hash = None
-
-    pre_ok = expected_hash is not None and can_execute(
-        DomainProposal(status="approved", payload_hash=pending["payload_hash"]),
-        DomainApproval(decision=Decision.HAAN, payload_hash=expected_hash),
-        pending["payload"],
-    )
-    if not pre_ok:
-        proposals.mark_decided(conn, artisan_id, pending["id"], "rejected")
-        _record_event(
-            conn,
-            artisan_id=artisan_id,
-            session_id=session_id,
-            piece_id=piece_id,
-            turn_id=turn_id,
-            step="pending_proposal",
-            agent_name="approval_gate",
-            latency_ms=_elapsed_ms(started),
-            ok=False,
-            extra={
-                "proposal_id": str(pending["id"]),
-                "decision": "HAAN",
-                "reason": "hash_mismatch",
-            },
-        )
-        reply_native, reply_en, needs = await _compose_reply(
-            deps.llm,
-            locale=locale,
-            instruction=(
-                "Tell the artisan that the proposal verification hash did not match, "
-                "so the action was refused and nothing changed."
-            ),
-            fallback_en=(
-                "Proposal verification failed because the details changed. "
-                "No action was taken."
+        return (
+            True,
+            None,
+            _DeferredReply(
+                instruction=(
+                    "The artisan said no to the proposal and it was cancelled "
+                    "without changes. Politely ask what they would like to change."
+                ),
+                fallback_en="Okay, I cancelled that proposal. What would you like to change?",
+                piece_id=effective_piece_id,
+                override_piece=prop_piece_id is not None,
             ),
         )
-        return _StepOutcome(
-            reply_native=reply_native,
-            reply_en=reply_en,
-            needs=needs,
-            agent_name="approval_gate",
-        )
 
-    executor = deps.agents.get_for_proposal(pending["kind"])
-    if executor is None:
-        _record_event(
-            conn,
-            artisan_id=artisan_id,
-            session_id=session_id,
-            piece_id=piece_id,
-            turn_id=turn_id,
-            step="pending_proposal",
-            agent_name="approval_gate",
-            latency_ms=_elapsed_ms(started),
-            ok=False,
-            extra={
-                "proposal_id": str(pending["id"]),
-                "decision": "HAAN",
-                "reason": "no_executor",
-            },
-        )
-        reply_native, reply_en, needs = await _compose_reply(
-            deps.llm,
-            locale=locale,
-            instruction=(
-                "Tell the artisan honestly that executing this proposal step is not "
-                "available yet, so no changes were made."
-            ),
-            fallback_en="This proposal step is not available yet, so no changes were made.",
-        )
-        return _StepOutcome(
-            reply_native=reply_native,
-            reply_en=reply_en,
-            needs=needs,
-            proposal=ProposalView.from_row(pending),
-            agent_name="approval_gate",
-        )
-
-    assert expected_hash is not None
-    approval_row = approvals.append(
+    immediate, deferred = await _execute_haan_in_tx(
+        deps,
         conn,
-        artisan_id,
-        proposal_id=pending["id"],
-        payload_hash=expected_hash,
-        decision="HAAN",
-        utterance_native=utterance_for_log,
-        audio_key=audio_key,
-        channel=approval_channel,
-    )
-
-    decided = proposals.mark_decided(conn, artisan_id, pending["id"], "approved")
-    post_ok = can_execute(
-        DomainProposal(status=decided["status"], payload_hash=decided["payload_hash"]),
-        DomainApproval(
-            decision=Decision(approval_row["decision"]),
-            payload_hash=approval_row["payload_hash"],
-        ),
-        decided["payload"],
-    )
-    if not post_ok:
-        _record_event(
-            conn,
-            artisan_id=artisan_id,
-            session_id=session_id,
-            piece_id=piece_id,
-            turn_id=turn_id,
-            step="pending_proposal",
-            agent_name="approval_gate",
-            latency_ms=_elapsed_ms(started),
-            ok=False,
-            extra={
-                "proposal_id": str(pending["id"]),
-                "decision": "HAAN",
-                "reason": "can_execute_failed",
-            },
-        )
-        reply_native, reply_en, needs = await _compose_reply(
-            deps.llm,
-            locale=locale,
-            instruction=(
-                "Tell the artisan that the proposal verification failed, "
-                "so the action was refused and nothing changed."
-            ),
-            fallback_en="Proposal verification failed. No action was taken.",
-        )
-        return _StepOutcome(
-            reply_native=reply_native,
-            reply_en=reply_en,
-            needs=needs,
-            agent_name="approval_gate",
-        )
-
-    prop_piece = piece
-    if prop_piece is None and decided.get("piece_id") is not None:
-        prop_piece = pieces.get(conn, artisan_id, decided["piece_id"])
-
-    exec_ctx = Ctx(
-        conn=conn,
         artisan=artisan,
-        piece=prop_piece,
-        llm=deps.llm,
-        locale=locale,
-        turn_id=turn_id,
-        session_id=session_id,
-        clock=deps.clock,
-    )
-    executor_name = str(getattr(executor, "name", executor.__class__.__name__))
-    try:
-        exec_result = await executor.execute_proposal(exec_ctx, decided)
-    except PermissionError:
-        _record_event(
-            conn,
-            artisan_id=artisan_id,
-            session_id=session_id,
-            piece_id=piece_id,
-            turn_id=turn_id,
-            step="pending_proposal",
-            agent_name=executor_name,
-            latency_ms=_elapsed_ms(started),
-            ok=False,
-            extra={
-                "proposal_id": str(pending["id"]),
-                "decision": "HAAN",
-                "reason": "executor_refused",
-            },
-        )
-        reply_native, reply_en, needs = await _compose_reply(
-            deps.llm,
-            locale=locale,
-            instruction=(
-                "Tell the artisan that executing the proposal was refused because "
-                "verification failed."
-            ),
-            fallback_en="Proposal execution was refused because verification failed.",
-        )
-        return _StepOutcome(
-            reply_native=reply_native,
-            reply_en=reply_en,
-            needs=needs,
-            agent_name=executor_name,
-        )
-
-    _record_event(
-        conn,
         artisan_id=artisan_id,
         session_id=session_id,
         piece_id=piece_id,
+        prop_piece_id=prop_piece_id,
+        prop_piece=prop_piece,
+        event_piece_id=event_piece_id,
+        effective_piece_id=effective_piece_id,
         turn_id=turn_id,
-        step="pending_proposal",
-        agent_name=executor_name,
-        latency_ms=_elapsed_ms(started),
-        tokens=exec_result.tokens,
-        extra={
-            "proposal_id": str(pending["id"]),
-            "decision": "HAAN",
-            "kind": pending["kind"],
-        },
+        started=started,
+        pending=pending,
+        utterance_for_log=utterance_for_log,
+        audio_key=audio_key,
+        approval_channel=approval_channel,
+        locale=locale,
+    )
+    return True, immediate, deferred
+
+
+async def _step_pending_proposal(
+    deps: Deps,
+    *,
+    artisan: Any,
+    artisan_id: UUID,
+    session_id: UUID,
+    piece_id: UUID | None,
+    turn_id: UUID,
+    turn: TurnInput,
+    utterance: str,
+    locale: str,
+    audio_key: str | None,
+) -> _StepOutcome | None:
+    started = time.monotonic()
+    with open_conn(deps.conn) as conn:
+        with _tx(conn):
+            handled, immediate, deferred = await _process_pending_in_tx(
+                deps,
+                conn,
+                artisan=artisan,
+                artisan_id=artisan_id,
+                session_id=session_id,
+                piece_id=piece_id,
+                turn_id=turn_id,
+                turn=turn,
+                utterance=utterance,
+                locale=locale,
+                audio_key=audio_key,
+                started=started,
+            )
+
+    if not handled:
+        return None
+    if immediate is not None:
+        return immediate
+    assert deferred is not None
+    reply_native, reply_en, needs = await _compose_reply(
+        deps.llm,
+        locale=locale,
+        instruction=deferred.instruction,
+        fallback_en=deferred.fallback_en,
+        default_needs=deferred.default_needs,
     )
     return _StepOutcome(
-        reply_native=exec_result.reply_native,
-        reply_en=exec_result.reply_en,
-        needs=exec_result.needs,
-        proposal=None,
-        agent_name=executor_name,
+        reply_native=reply_native,
+        reply_en=reply_en,
+        needs=needs,
+        proposal=deferred.proposal,
+        agent_name=deferred.agent_name,
+        piece_id=deferred.piece_id,
+        override_piece=deferred.override_piece,
     )
 
 
 async def _step_route_and_agent(
     deps: Deps,
-    conn: Any,
     *,
     artisan: Any,
     artisan_id: UUID,
@@ -894,17 +1058,20 @@ async def _step_route_and_agent(
     route_started = time.monotonic()
     intent = await route_intent(deps.llm, utterance, stage, locale)
     allowed = _is_intent_allowed(intent, stage, onboarded)
-    _record_event(
-        conn,
-        artisan_id=artisan_id,
-        session_id=session_id,
-        piece_id=piece_id,
-        turn_id=turn_id,
-        step="route",
-        agent_name="router",
-        latency_ms=_elapsed_ms(route_started),
-        extra={"intent": intent.value, "stage": stage, "allowed": allowed},
-    )
+
+    with open_conn(deps.conn) as conn:
+        with _tx(conn):
+            _record_event(
+                conn,
+                artisan_id=artisan_id,
+                session_id=session_id,
+                piece_id=piece_id,
+                turn_id=turn_id,
+                step="route",
+                agent_name="router",
+                latency_ms=_elapsed_ms(route_started),
+                extra={"intent": intent.value, "stage": stage, "allowed": allowed},
+            )
 
     if not allowed:
         if intent is Intent.ONBOARD and onboarded:
@@ -951,6 +1118,19 @@ async def _step_route_and_agent(
     agent_started = time.monotonic()
     agent = deps.agents.get_for_intent(intent)
     if agent is None:
+        with open_conn(deps.conn) as conn:
+            with _tx(conn):
+                _record_event(
+                    conn,
+                    artisan_id=artisan_id,
+                    session_id=session_id,
+                    piece_id=piece_id,
+                    turn_id=turn_id,
+                    step="agent",
+                    agent_name="coordinator",
+                    latency_ms=_elapsed_ms(agent_started),
+                    extra={"intent": intent.value, "registered": False},
+                )
         reply_native, reply_en, needs = await _compose_reply(
             deps.llm,
             locale=locale,
@@ -960,142 +1140,118 @@ async def _step_route_and_agent(
             ),
             fallback_en="This step is not available yet.",
         )
-        _record_event(
-            conn,
-            artisan_id=artisan_id,
-            session_id=session_id,
-            piece_id=piece_id,
-            turn_id=turn_id,
-            step="agent",
-            agent_name="coordinator",
-            latency_ms=_elapsed_ms(agent_started),
-            extra={"intent": intent.value, "registered": False},
-        )
         return _StepOutcome(reply_native=reply_native, reply_en=reply_en, needs=needs)
 
     agent_name = str(getattr(agent, "name", agent.__class__.__name__))
-    ctx = Ctx(
-        conn=conn,
-        artisan=artisan,
-        piece=piece,
-        llm=deps.llm,
-        locale=locale,
-        turn_id=turn_id,
-        session_id=session_id,
-        clock=deps.clock,
-    )
-    try:
-        agent_result: AgentResult = await agent.handle(ctx, intent, utterance)
-    except Exception as exc:
-        if _is_unique_violation(exc):
-            raise ProposalPendingError(
-                "An active pending proposal already exists for this artisan"
-            ) from exc
-        raise
-
-    forbidden = _FORBIDDEN_OUTSIDE_EXECUTE & set(agent_result.piece_updates)
-    if forbidden:
-        raise PermissionError(
-            f"Agent cannot write protected fields {sorted(forbidden)} outside execute_proposal"
-        )
-    if agent_result.piece_updates and piece_id is not None:
-        pieces.update_fields(conn, artisan_id, piece_id, **agent_result.piece_updates)
-
-    active_proposal: ProposalView | None = None
-    if agent_result.proposal is not None:
-        if proposals.get_pending(conn, artisan_id) is not None:
-            raise ProposalPendingError(
-                "An active pending proposal already exists for this artisan"
+    with open_conn(deps.conn) as conn:
+        with _tx(conn):
+            ctx = Ctx(
+                conn=conn,
+                artisan=artisan,
+                piece=piece,
+                llm=deps.llm,
+                locale=locale,
+                turn_id=turn_id,
+                session_id=session_id,
+                clock=deps.clock,
             )
-        draft = agent_result.proposal
-        p_hash = payload_hash(draft.payload)
-        try:
-            created_prop = proposals.create_pending(
+            try:
+                agent_result: AgentResult = await agent.handle(ctx, intent, utterance)
+            except Exception as exc:
+                if _is_unique_violation(exc):
+                    raise ProposalPendingError(
+                        "An active pending proposal already exists for this artisan"
+                    ) from exc
+                raise
+
+            forbidden = _FORBIDDEN_OUTSIDE_EXECUTE & set(agent_result.piece_updates)
+            if forbidden:
+                raise PermissionError(
+                    "Agent cannot write protected fields "
+                    f"{sorted(forbidden)} outside execute_proposal"
+                )
+            if agent_result.piece_updates and piece_id is not None:
+                pieces.update_fields(conn, artisan_id, piece_id, **agent_result.piece_updates)
+
+            active_proposal: ProposalView | None = None
+            if agent_result.proposal is not None:
+                if proposals.get_pending(conn, artisan_id) is not None:
+                    raise ProposalPendingError(
+                        "An active pending proposal already exists for this artisan"
+                    )
+                draft = agent_result.proposal
+                p_hash = payload_hash(draft.payload)
+                try:
+                    created_prop = proposals.create_pending(
+                        conn,
+                        artisan_id,
+                        piece_id=draft.piece_id or piece_id,
+                        inquiry_id=draft.inquiry_id,
+                        kind=draft.kind,
+                        payload=draft.payload,
+                        payload_hash=p_hash,
+                        spoken_summary=draft.spoken_summary,
+                    )
+                except Exception as exc:
+                    if _is_unique_violation(exc):
+                        raise ProposalPendingError(
+                            "An active pending proposal already exists for this artisan"
+                        ) from exc
+                    raise
+                active_proposal = ProposalView.from_row(created_prop)
+            else:
+                pending_after = proposals.get_pending(conn, artisan_id)
+                if pending_after is not None:
+                    active_proposal = ProposalView.from_row(pending_after)
+
+            _record_event(
                 conn,
-                artisan_id,
-                piece_id=draft.piece_id or piece_id,
-                inquiry_id=draft.inquiry_id,
-                kind=draft.kind,
-                payload=draft.payload,
-                payload_hash=p_hash,
-                spoken_summary=draft.spoken_summary,
+                artisan_id=artisan_id,
+                session_id=session_id,
+                piece_id=piece_id,
+                turn_id=turn_id,
+                step="agent",
+                agent_name=agent_name,
+                latency_ms=_elapsed_ms(agent_started),
+                tokens=agent_result.tokens,
+                extra={"intent": intent.value, **agent_result.metadata},
             )
-        except Exception as exc:
-            if _is_unique_violation(exc):
-                raise ProposalPendingError(
-                    "An active pending proposal already exists for this artisan"
-                ) from exc
-            raise
-        active_proposal = ProposalView.from_row(created_prop)
-    else:
-        pending_after = proposals.get_pending(conn, artisan_id)
-        if pending_after is not None:
-            active_proposal = ProposalView.from_row(pending_after)
-
-    _record_event(
-        conn,
-        artisan_id=artisan_id,
-        session_id=session_id,
-        piece_id=piece_id,
-        turn_id=turn_id,
-        step="agent",
-        agent_name=agent_name,
-        latency_ms=_elapsed_ms(agent_started),
-        tokens=agent_result.tokens,
-        extra={"intent": intent.value, **agent_result.metadata},
-    )
-    return _StepOutcome(
-        reply_native=agent_result.reply_native,
-        reply_en=agent_result.reply_en,
-        needs=agent_result.needs,
-        proposal=active_proposal,
-        agent_name=agent_name,
-    )
+            return _StepOutcome(
+                reply_native=agent_result.reply_native,
+                reply_en=agent_result.reply_en,
+                needs=agent_result.needs,
+                proposal=active_proposal,
+                agent_name=agent_name,
+            )
 
 
 async def _step_reply_audio(
     deps: Deps,
-    conn: Any,
     *,
     artisan_id: UUID,
-    session_id: UUID,
-    piece_id: UUID | None,
     turn_id: UUID,
     reply_native: str | None,
     locale: str,
     degraded: list[DegradedFlag],
-) -> str | None:
+) -> _ReplyAudioResult:
     started = time.monotonic()
     if reply_native is None or not reply_native.strip():
-        _record_event(
-            conn,
-            artisan_id=artisan_id,
-            session_id=session_id,
-            piece_id=piece_id,
-            turn_id=turn_id,
-            step="reply",
-            agent_name="tts",
+        return _ReplyAudioResult(
+            audio_url=None,
             latency_ms=_elapsed_ms(started),
+            ok=True,
             extra={"skipped": True},
         )
-        return None
 
     if deps.tts is None or deps.storage is None:
         if "tts_fallback" not in degraded:
             degraded.append("tts_fallback")
-        _record_event(
-            conn,
-            artisan_id=artisan_id,
-            session_id=session_id,
-            piece_id=piece_id,
-            turn_id=turn_id,
-            step="reply",
-            agent_name="tts",
+        return _ReplyAudioResult(
+            audio_url=None,
             latency_ms=_elapsed_ms(started),
             ok=False,
             extra={"degraded": "tts_fallback", "reason": "service_unavailable"},
         )
-        return None
 
     try:
         audio_out = await deps.tts.synthesize(reply_native, lang=locale)
@@ -1110,40 +1266,27 @@ async def _step_reply_audio(
         content_type = str(_field(audio_out, "content_type") or "audio/wav")
         ext = _audio_ext(content_type)
         audio_key = f"artisans/{artisan_id}/audio/{turn_id}.{ext}"
-        await deps.storage.put_bytes(audio_key, raw_bytes, content_type=content_type)
-        signed = deps.storage.presign_get(audio_key)
+        await deps.storage.put_bytes(artisan_id, audio_key, raw_bytes, content_type=content_type)
+        signed = deps.storage.presign_get(artisan_id, audio_key)
         if inspect.isawaitable(signed):
             signed = await signed
         audio_url = str(signed)
     except Exception:
         if "tts_fallback" not in degraded:
             degraded.append("tts_fallback")
-        _record_event(
-            conn,
-            artisan_id=artisan_id,
-            session_id=session_id,
-            piece_id=piece_id,
-            turn_id=turn_id,
-            step="reply",
-            agent_name="tts",
+        return _ReplyAudioResult(
+            audio_url=None,
             latency_ms=_elapsed_ms(started),
             ok=False,
             extra={"degraded": "tts_fallback"},
         )
-        return None
 
-    _record_event(
-        conn,
-        artisan_id=artisan_id,
-        session_id=session_id,
-        piece_id=piece_id,
-        turn_id=turn_id,
-        step="reply",
-        agent_name="tts",
+    return _ReplyAudioResult(
+        audio_url=audio_url,
         latency_ms=_elapsed_ms(started),
+        ok=True,
         extra={"audio_key": audio_key},
     )
-    return audio_url
 
 
 def _step_persist(
@@ -1185,7 +1328,7 @@ def _step_persist(
         conn,
         artisan_id=artisan_id,
         session_id=session_id,
-        piece_id=piece_id,
+        piece_id=refreshed_piece["id"] if refreshed_piece is not None else None,
         turn_id=turn_id,
         step="persist",
         agent_name="persist",
@@ -1238,79 +1381,88 @@ async def handle_turn(deps: Deps, artisan: Any, turn: TurnInput) -> TurnResult:
     artisan_locale = _artisan_locale(artisan)
 
     with open_conn(deps.conn) as conn:
-        tx_ctx = (
-            conn.transaction()
-            if hasattr(conn, "transaction")
-            else contextlib.nullcontext()
-        )
-        with tx_ctx:
+        with _tx(conn):
             session_id, piece = _resolve_session_and_piece(
                 conn,
                 artisan_id=artisan_id,
                 turn=turn,
                 default_locale=artisan_locale,
             )
-            piece_id = UUID(str(piece["id"])) if piece is not None else None
+    piece_id = UUID(str(piece["id"])) if piece is not None else None
 
-            input_state = await _step_input(
-                deps,
+    input_state = await _step_input(
+        deps,
+        artisan_id=artisan_id,
+        session_id=session_id,
+        piece_id=piece_id,
+        turn_id=turn_id,
+        turn=turn,
+        artisan_locale=artisan_locale,
+    )
+
+    outcome = input_state.early_outcome
+    if outcome is None:
+        outcome = await _step_pending_proposal(
+            deps,
+            artisan=artisan,
+            artisan_id=artisan_id,
+            session_id=session_id,
+            piece_id=piece_id,
+            turn_id=turn_id,
+            turn=turn,
+            utterance=input_state.utterance,
+            locale=input_state.locale,
+            audio_key=input_state.audio_key,
+        )
+
+    if outcome is None:
+        outcome = await _step_route_and_agent(
+            deps,
+            artisan=artisan,
+            artisan_id=artisan_id,
+            session_id=session_id,
+            piece=piece,
+            piece_id=piece_id,
+            turn_id=turn_id,
+            utterance=input_state.utterance,
+            locale=input_state.locale,
+        )
+
+    target_piece_id = outcome.piece_id if outcome.override_piece else piece_id
+
+    reply_audio = await _step_reply_audio(
+        deps,
+        artisan_id=artisan_id,
+        turn_id=turn_id,
+        reply_native=outcome.reply_native,
+        locale=input_state.locale,
+        degraded=input_state.degraded,
+    )
+
+    with open_conn(deps.conn) as conn:
+        with _tx(conn):
+            event_piece_id = (
+                target_piece_id
+                if (target_piece_id is not None and pieces.get(conn, artisan_id, target_piece_id))
+                else None
+            )
+            _record_event(
                 conn,
                 artisan_id=artisan_id,
                 session_id=session_id,
-                piece_id=piece_id,
+                piece_id=event_piece_id,
                 turn_id=turn_id,
-                turn=turn,
-                artisan_locale=artisan_locale,
+                step="reply",
+                agent_name="tts",
+                latency_ms=reply_audio.latency_ms,
+                ok=reply_audio.ok,
+                extra=reply_audio.extra,
             )
-
-            outcome = input_state.early_outcome
-            if outcome is None:
-                outcome = await _step_pending_proposal(
-                    deps,
-                    conn,
-                    artisan=artisan,
-                    artisan_id=artisan_id,
-                    session_id=session_id,
-                    piece=piece,
-                    piece_id=piece_id,
-                    turn_id=turn_id,
-                    turn=turn,
-                    utterance=input_state.utterance,
-                    locale=input_state.locale,
-                    audio_key=input_state.audio_key,
-                )
-
-            if outcome is None:
-                outcome = await _step_route_and_agent(
-                    deps,
-                    conn,
-                    artisan=artisan,
-                    artisan_id=artisan_id,
-                    session_id=session_id,
-                    piece=piece,
-                    piece_id=piece_id,
-                    turn_id=turn_id,
-                    utterance=input_state.utterance,
-                    locale=input_state.locale,
-                )
-
-            audio_url = await _step_reply_audio(
-                deps,
-                conn,
-                artisan_id=artisan_id,
-                session_id=session_id,
-                piece_id=piece_id,
-                turn_id=turn_id,
-                reply_native=outcome.reply_native,
-                locale=input_state.locale,
-                degraded=input_state.degraded,
-            )
-
             refreshed_piece = _step_persist(
                 conn,
                 artisan_id=artisan_id,
                 session_id=session_id,
-                piece_id=piece_id,
+                piece_id=target_piece_id,
                 turn_id=turn_id,
                 turn=turn,
                 utterance=input_state.utterance,
@@ -1318,17 +1470,17 @@ async def handle_turn(deps: Deps, artisan: Any, turn: TurnInput) -> TurnResult:
                 outcome=outcome,
             )
 
-            return TurnResult(
-                turn_id=turn_id,
-                transcript=input_state.transcript,
-                reply=ReplyView(
-                    text_native=outcome.reply_native,
-                    text_en=outcome.reply_en,
-                    audio_url=audio_url,
-                    lang=input_state.locale,
-                ),
-                proposal=outcome.proposal,
-                piece=PieceView.from_row(refreshed_piece) if refreshed_piece is not None else None,
-                needs=outcome.needs,
-                degraded=input_state.degraded,
-            )
+    return TurnResult(
+        turn_id=turn_id,
+        transcript=input_state.transcript,
+        reply=ReplyView(
+            text_native=outcome.reply_native,
+            text_en=outcome.reply_en,
+            audio_url=reply_audio.audio_url,
+            lang=input_state.locale,
+        ),
+        proposal=outcome.proposal,
+        piece=PieceView.from_row(refreshed_piece) if refreshed_piece is not None else None,
+        needs=outcome.needs,
+        degraded=input_state.degraded,
+    )

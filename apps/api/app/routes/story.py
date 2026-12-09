@@ -18,7 +18,6 @@ from app.deps import (
     load_provenance_public_key,
     serialize_piece,
     serialize_public_maker,
-    setting_str,
 )
 from app.domain import provenance as provenance_domain
 
@@ -106,7 +105,7 @@ def list_public_pieces(
     clauses: list[str] = ["p.stage = 'PUBLISHED'"]
     params: list[Any] = []
 
-    app_env = setting_str(settings, "app_env", "APP_ENV", "development").strip().lower()
+    app_env = settings.app_env.strip().lower()
     if app_env == "production":
         clauses.append("p.is_fixture = FALSE")
         clauses.append("a.is_fixture = FALSE")
@@ -180,7 +179,7 @@ def get_public_piece(
     settings: SettingsDep,
 ) -> PublicPieceOut:
     """Return a single published piece with maker and cluster."""
-    app_env = setting_str(settings, "app_env", "APP_ENV", "development").strip().lower()
+    app_env = settings.app_env.strip().lower()
     row = _fetch_published_piece(conn, piece_id, hide_fixtures=(app_env == "production"))
     if row is None:
         raise api_error(status.HTTP_404_NOT_FOUND, "not_found", "Published piece not found")
@@ -194,7 +193,7 @@ def get_public_story(
     settings: SettingsDep,
 ) -> PublicStoryResponse:
     """Return a published piece's story card and verified provenance record (404 until signed)."""
-    app_env = setting_str(settings, "app_env", "APP_ENV", "development").strip().lower()
+    app_env = settings.app_env.strip().lower()
     row = _fetch_published_piece(conn, piece_id, hide_fixtures=(app_env == "production"))
     if row is None:
         raise api_error(status.HTTP_404_NOT_FOUND, "not_found", "Published piece not found")

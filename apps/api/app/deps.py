@@ -1,39 +1,39 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import inspect
 import json
-import os
-from collections.abc import AsyncIterator, Iterator, Mapping
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
+from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
+import httpx
 import psycopg
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict
 
+from app.agents.registry import AgentRegistry, default_registry
 from app.config import Settings
 from app.config import get_settings as config_get_settings
 from app.db import pool as db_pool
 from app.db.repos import auth_sessions
 from app.domain.canonical import to_utc_iso
+from app.services.llm import LLM, GroqLLM
+from app.services.otp import DemoModeOTP, OTPProvider, OTPUnavailable
+from app.services.speech import STT, TTS, FallbackSTT, GroqWhisperSTT, SarvamSTT, SarvamTTS
+from app.services.storage import S3Storage, Storage, key_for
+from app.services.storage.s3 import build_s3_client
 
 if TYPE_CHECKING:
     from redis.asyncio import Redis
-
-    from app.services.otp import OTPProvider
-    from app.services.storage import Storage
-
-DEFAULT_SESSION_TTL_SECONDS = 60 * 60 * 24 * 30
-DEFAULT_OTP_TTL_SECONDS = 600
-DEFAULT_MAX_PHOTO_BYTES = 8 * 1024 * 1024
-DEFAULT_DEMO_OTP = "123456"
 
 
 class CurrentArtisan(BaseModel):
@@ -142,11 +142,6 @@ def api_error(
 def hash_token(token: str) -> str:
     """Return the SHA-256 hex digest of a bearer session token."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-
-def hash_otp(phone: str, code: str) -> str:
-    """Return the salted SHA-256 hex digest of an OTP code for a phone."""
-    return hashlib.sha256(f"{phone}:{code}".encode()).hexdigest()
 
 
 def decimal_str(value: Decimal | int | str | None) -> str | None:
@@ -303,32 +298,6 @@ def get_settings() -> Settings:
     return config_get_settings()
 
 
-def setting_str(settings: Settings, name: str, env_name: str, default: str) -> str:
-    """Read a string setting with env fallback before services-core lands config fields."""
-    if hasattr(settings, name):
-        value = getattr(settings, name)
-        return str(value) if value is not None else default
-    return os.environ.get(env_name, default)
-
-
-def setting_int(settings: Settings, name: str, env_name: str, default: int) -> int:
-    """Read an integer setting with env fallback."""
-    if hasattr(settings, name):
-        return int(getattr(settings, name))
-    raw = os.environ.get(env_name)
-    return int(raw) if raw is not None else default
-
-
-def setting_bool(settings: Settings, name: str, env_name: str, default: bool) -> bool:
-    """Read a boolean setting with env fallback."""
-    if hasattr(settings, name):
-        return bool(getattr(settings, name))
-    raw = os.environ.get(env_name)
-    if raw is None:
-        return default
-    return raw.strip().lower() in {"1", "true", "yes", "on"}
-
-
 def parse_admin_phones(raw: Any) -> frozenset[str]:
     """Normalize ADMIN_PHONES from comma-separated string or sequence into a frozenset."""
     if raw is None:
@@ -338,11 +307,56 @@ def parse_admin_phones(raw: Any) -> frozenset[str]:
     return frozenset(str(item).strip() for item in raw if str(item).strip())
 
 
+def tx_context(conn: Any) -> AbstractContextManager[Any]:
+    """Return a transaction/savepoint context manager when supported by conn."""
+    if hasattr(conn, "transaction"):
+        return conn.transaction()
+    return contextlib.nullcontext()
+
+
+@contextmanager
+def _wrap_conn_provider(provider: Any) -> Iterator[Any]:
+    result = provider()
+    if inspect.isgenerator(result):
+        try:
+            yield next(result)
+        except BaseException as exc:
+            try:
+                result.throw(exc)
+            except StopIteration:
+                return
+        else:
+            try:
+                next(result)
+            except StopIteration:
+                pass
+        finally:
+            result.close()
+    elif (
+        hasattr(result, "__enter__")
+        and hasattr(result, "__exit__")
+        and not hasattr(result, "execute")
+    ):
+        with result as conn:
+            yield conn
+    else:
+        yield result
+
+
 def get_conn() -> Iterator[psycopg.Connection[dict[str, Any]]]:
     """Yield a pooled psycopg connection inside a transaction."""
     with db_pool.get_conn() as conn:
         with conn.transaction():
             yield conn
+
+
+def get_conn_factory(request: Request) -> Callable[[], AbstractContextManager[Any]]:
+    """Return a connection context manager factory honoring get_conn overrides."""
+    overrides = getattr(request.app, "dependency_overrides", {})
+    override = overrides.get(get_conn)
+    if override is not None:
+        return lambda: _wrap_conn_provider(override)
+    return db_pool.get_conn
 
 
 async def get_redis(
@@ -351,111 +365,93 @@ async def get_redis(
     """Yield a lazy async Redis client."""
     from redis.asyncio import from_url
 
-    redis_url = str(getattr(settings, "redis_url", "redis://localhost:6379/0"))
-    client = from_url(redis_url, decode_responses=True)
+    client = from_url(settings.redis_url, decode_responses=True)
     try:
         yield client
     finally:
         await client.aclose()
 
 
-def _instantiate_with_settings(cls: type[Any], settings: Settings, mapping: dict[str, Any]) -> Any:
-    sig = inspect.signature(cls.__init__)
-    params = [p for name, p in sig.parameters.items() if name != "self"]
-    if not params:
-        return cls()
-    if "settings" in sig.parameters:
-        return cls(settings=settings)
-    if len(params) == 1 and params[0].name in {"settings", "cfg", "config"}:
-        return cls(settings)
-    kwargs = {name: mapping[name] for name in sig.parameters if name in mapping}
-    return cls(**kwargs)
+async def get_http_client() -> AsyncIterator[httpx.AsyncClient]:
+    """Yield a shared async HTTP client for outbound service calls."""
+    async with httpx.AsyncClient() as client:
+        yield client
+
+
+def get_s3_client(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Any:
+    """Build the S3 client from settings."""
+    return build_s3_client(settings)
 
 
 def get_storage(
     settings: Annotated[Settings, Depends(get_settings)],
+    client: Annotated[Any, Depends(get_s3_client)],
 ) -> Storage:
-    """Lazily instantiate and return the S3 storage service."""
-    try:
-        from app.services.storage import S3Storage
-    except ImportError as exc:
-        raise api_error(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            "upstream_unavailable",
-            "Storage service is not available",
-        ) from exc
-
-    field_map = {
-        "endpoint": getattr(settings, "s3_endpoint", "http://localhost:9000"),
-        "endpoint_url": getattr(settings, "s3_endpoint", "http://localhost:9000"),
-        "bucket": getattr(settings, "s3_bucket", "hastakshar-media"),
-        "access_key": getattr(settings, "s3_access_key", "hastakshar"),
-        "secret_key": getattr(settings, "s3_secret_key", "hastakshar-dev"),
-    }
-    return _instantiate_with_settings(S3Storage, settings, field_map)
+    """Instantiate and return the S3 storage service."""
+    return S3Storage(settings, client=client)
 
 
 def get_otp(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> OTPProvider:
-    """Lazily instantiate the configured OTP provider, refusing DEMO_MODE in production."""
-    app_env = setting_str(settings, "app_env", "APP_ENV", "development").strip().lower()
-    demo_mode = setting_bool(settings, "demo_mode", "DEMO_MODE", False)
-    if app_env == "production" and demo_mode:
-        raise api_error(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            "upstream_unavailable",
-            "Demo mode cannot be enabled in production",
-        )
-    if not demo_mode:
-        raise api_error(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            "upstream_unavailable",
-            "Live OTP provider is not configured",
-        )
-
+    """Instantiate the configured OTP provider, refusing DEMO_MODE in production."""
     try:
-        from app.services.otp import DemoModeOTP
-    except ImportError as exc:
+        return DemoModeOTP(settings)
+    except OTPUnavailable as exc:
         raise api_error(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "upstream_unavailable",
-            "OTP service is not available",
+            str(exc),
         ) from exc
 
-    demo_otp = setting_str(settings, "demo_otp", "DEMO_OTP", DEFAULT_DEMO_OTP)
-    return _instantiate_with_settings(
-        DemoModeOTP,
-        settings,
-        {"demo_otp": demo_otp, "code": demo_otp},
+
+def get_llm(
+    settings: Annotated[Settings, Depends(get_settings)],
+    client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
+) -> LLM:
+    """Instantiate the Groq LLM service."""
+    return GroqLLM(settings, client=client)
+
+
+def get_stt(
+    settings: Annotated[Settings, Depends(get_settings)],
+    client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
+) -> STT:
+    """Instantiate FallbackSTT (Sarvam primary, Groq Whisper secondary)."""
+    return FallbackSTT(
+        SarvamSTT(settings, client=client),
+        GroqWhisperSTT(settings, client=client),
     )
 
 
+def get_tts(
+    settings: Annotated[Settings, Depends(get_settings)],
+    client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
+) -> TTS:
+    """Instantiate the Sarvam TTS service."""
+    return SarvamTTS(settings, client=client)
+
+
+def get_agent_registry() -> AgentRegistry:
+    """Return the coordinator agent registry."""
+    return default_registry()
+
+
+def get_clock() -> Callable[[], datetime]:
+    """Return a UTC wall-clock callable."""
+    return lambda: datetime.now(UTC)
+
+
 def make_photo_key(artisan_id: UUID, piece_id: UUID, ext: str) -> str:
-    """Build a scoped storage key for a piece photo using storage.key_for when available."""
-    filename = f"{uuid4()}.{ext}"
-    try:
-        from app.services.storage import key_for
-    except ImportError:
-        return f"artisans/{artisan_id}/pieces/{piece_id}/{filename}"
-
-    try:
-        candidate = key_for(artisan_id, "pieces", str(piece_id), filename)
-    except TypeError:
-        try:
-            candidate = key_for(artisan_id, piece_id=piece_id, filename=filename)
-        except TypeError:
-            candidate = f"artisans/{artisan_id}/pieces/{piece_id}/{filename}"
-
-    expected_prefix = f"artisans/{artisan_id}/pieces/{piece_id}/"
-    if isinstance(candidate, str) and candidate.startswith(expected_prefix):
-        return candidate
-    return f"{expected_prefix}{filename}"
+    """Build an artisan-scoped storage key for a piece photo using key_for."""
+    return key_for(artisan_id, kind="photo", piece_id=piece_id, ext=ext)
 
 
 def load_provenance_public_key(settings: Settings) -> Ed25519PublicKey | None:
     """Load the configured Ed25519 public key from provenance_key_path, or None if unavailable."""
-    raw_path = setting_str(settings, "provenance_key_path", "PROVENANCE_KEY_PATH", "").strip()
+    raw_path = settings.provenance_key_path.strip()
     if not raw_path:
         return None
     key_path = Path(raw_path)
@@ -494,12 +490,14 @@ def extract_bearer_token(authorization: str | None) -> str:
 
 
 def current_artisan(
-    conn: Annotated[Any, Depends(get_conn)],
+    conn_factory: Annotated[Callable[[], AbstractContextManager[Any]], Depends(get_conn_factory)],
     authorization: Annotated[str | None, Header()] = None,
 ) -> CurrentArtisan:
     """Resolve and return the authenticated artisan for a valid bearer session token."""
     token = extract_bearer_token(authorization)
-    row = auth_sessions.get_active_with_artisan(conn, hash_token(token))
+    with conn_factory() as conn:
+        with tx_context(conn):
+            row = auth_sessions.get_active_with_artisan(conn, hash_token(token))
     if row is None:
         raise api_error(
             status.HTTP_401_UNAUTHORIZED,
@@ -514,8 +512,7 @@ def require_admin(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> CurrentArtisan:
     """Ensure the authenticated artisan phone is in ADMIN_PHONES."""
-    raw_admins = getattr(settings, "admin_phones", os.environ.get("ADMIN_PHONES", ""))
-    admin_phones = parse_admin_phones(raw_admins)
+    admin_phones = parse_admin_phones(settings.admin_phones)
     if artisan.phone not in admin_phones:
         raise api_error(
             status.HTTP_403_FORBIDDEN,
@@ -560,9 +557,17 @@ async def check_rate_limit(
 
 
 ConnDep = Annotated[Any, Depends(get_conn)]
+ConnFactoryDep = Annotated[Callable[[], AbstractContextManager[Any]], Depends(get_conn_factory)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 RedisDep = Annotated[Any, Depends(get_redis)]
-StorageDep = Annotated[Any, Depends(get_storage)]
-OTPDep = Annotated[Any, Depends(get_otp)]
+HttpClientDep = Annotated[httpx.AsyncClient, Depends(get_http_client)]
+S3ClientDep = Annotated[Any, Depends(get_s3_client)]
+StorageDep = Annotated[Storage, Depends(get_storage)]
+OTPDep = Annotated[OTPProvider, Depends(get_otp)]
+LLMDep = Annotated[LLM, Depends(get_llm)]
+STTDep = Annotated[STT, Depends(get_stt)]
+TTSDep = Annotated[TTS, Depends(get_tts)]
+AgentRegistryDep = Annotated[AgentRegistry, Depends(get_agent_registry)]
+ClockDep = Annotated[Callable[[], datetime], Depends(get_clock)]
 ArtisanDep = Annotated[CurrentArtisan, Depends(current_artisan)]
 AdminDep = Annotated[CurrentArtisan, Depends(require_admin)]

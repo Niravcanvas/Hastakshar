@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import hmac
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Header, Response, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -13,29 +12,26 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.db.repos import artisans, auth_sessions
 from app.db.repos import otp as otp_repo
 from app.deps import (
-    DEFAULT_DEMO_OTP,
-    DEFAULT_OTP_TTL_SECONDS,
-    DEFAULT_SESSION_TTL_SECONDS,
     ArtisanDep,
     ArtisanOut,
     ConnDep,
+    ConnFactoryDep,
     OTPDep,
     RedisDep,
     SettingsDep,
     api_error,
     check_rate_limit,
     extract_bearer_token,
-    hash_otp,
     hash_token,
     serialize_artisan,
-    setting_bool,
-    setting_int,
-    setting_str,
+    tx_context,
 )
 from app.domain.canonical import to_utc_iso
+from app.services.otp.codes import hash_code, new_code, verify_code
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
+OTP_TTL_SECONDS = 600
 _E164_RE = re.compile(r"^\+[1-9]\d{6,14}$")
 _OTP_CODE_RE = re.compile(r"^\d{4,8}$")
 
@@ -97,7 +93,7 @@ class OtpVerifyResponse(BaseModel):
 )
 async def request_otp(
     body: OtpRequestBody,
-    conn: ConnDep,
+    conn_factory: ConnFactoryDep,
     redis: RedisDep,
     otp_provider: OTPDep,
     settings: SettingsDep,
@@ -107,15 +103,19 @@ async def request_otp(
         redis,
         f"rl:otp:req:{body.phone}",
         limit=3,
-        window_seconds=600,
+        window_seconds=OTP_TTL_SECONDS,
     )
 
-    demo_mode = setting_bool(settings, "demo_mode", "DEMO_MODE", False)
-    otp_ttl = setting_int(settings, "otp_ttl_seconds", "OTP_TTL_SECONDS", DEFAULT_OTP_TTL_SECONDS)
-    if demo_mode:
-        code = setting_str(settings, "demo_otp", "DEMO_OTP", DEFAULT_DEMO_OTP)
+    if settings.demo_mode:
+        code = settings.demo_otp.strip()
+        if not code:
+            raise api_error(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                "upstream_unavailable",
+                "DEMO_OTP must be configured when DEMO_MODE=true",
+            )
     else:
-        code = f"{secrets.randbelow(1_000_000):06d}"
+        code = new_code()
 
     try:
         await otp_provider.send(body.phone, code)
@@ -126,17 +126,24 @@ async def request_otp(
             "OTP delivery service unavailable",
         ) from exc
 
-    expires_at = datetime.now(UTC) + timedelta(seconds=otp_ttl)
-    challenge = otp_repo.create_challenge(
-        conn,
-        phone=body.phone,
-        code_hash=hash_otp(body.phone, code),
-        expires_at=expires_at,
+    challenge_id = uuid4()
+    expires_at = datetime.now(UTC) + timedelta(seconds=OTP_TTL_SECONDS)
+    code_hash = hash_code(challenge_id, code, secret=settings.jwt_secret)
+    with conn_factory() as conn:
+        with tx_context(conn):
+            challenge = otp_repo.create_challenge(
+                conn,
+                challenge_id=challenge_id,
+                phone=body.phone,
+                code_hash=code_hash,
+                expires_at=expires_at,
+            )
+    is_mock = bool(
+        getattr(otp_provider, "is_mock", getattr(otp_provider, "mock", settings.demo_mode))
     )
-    is_mock = bool(getattr(otp_provider, "mock", demo_mode))
     return OtpRequestResponse(
         challenge_id=str(challenge["id"]),
-        expires_in=otp_ttl,
+        expires_in=OTP_TTL_SECONDS,
         mock=is_mock,
     )
 
@@ -144,20 +151,22 @@ async def request_otp(
 @router.post("/otp/verify", response_model=OtpVerifyResponse)
 async def verify_otp(
     body: OtpVerifyBody,
-    conn: ConnDep,
+    conn_factory: ConnFactoryDep,
     redis: RedisDep,
     settings: SettingsDep,
 ) -> OtpVerifyResponse:
     """Verify an OTP challenge, creating the artisan on first verify and issuing a session."""
-    otp_ttl = setting_int(settings, "otp_ttl_seconds", "OTP_TTL_SECONDS", DEFAULT_OTP_TTL_SECONDS)
     await check_rate_limit(
         redis,
         f"rl:otp:verify:{body.challenge_id}",
         limit=5,
-        window_seconds=otp_ttl,
+        window_seconds=OTP_TTL_SECONDS,
     )
 
-    challenge = otp_repo.get_challenge(conn, body.challenge_id)
+    with conn_factory() as conn:
+        with tx_context(conn):
+            challenge = otp_repo.get_challenge(conn, body.challenge_id)
+
     if challenge is None:
         raise api_error(status.HTTP_404_NOT_FOUND, "not_found", "OTP challenge not found")
 
@@ -181,39 +190,46 @@ async def verify_otp(
             status.HTTP_429_TOO_MANY_REQUESTS,
             "rate_limited",
             "Too many verification attempts",
-            headers={"Retry-After": str(otp_ttl)},
+            headers={"Retry-After": str(OTP_TTL_SECONDS)},
         )
 
     phone = str(challenge["phone"])
-    expected_hash = hash_otp(phone, body.code)
-    if not hmac.compare_digest(expected_hash, str(challenge["code_hash"])):
-        otp_repo.increment_attempts(conn, body.challenge_id)
+    if not verify_code(
+        body.challenge_id,
+        body.code,
+        str(challenge["code_hash"]),
+        secret=settings.jwt_secret,
+    ):
+        with conn_factory() as conn:
+            with tx_context(conn):
+                otp_repo.increment_attempts(conn, body.challenge_id)
         raise api_error(status.HTTP_401_UNAUTHORIZED, "unauthenticated", "Invalid OTP code")
 
-    consumed = otp_repo.consume_challenge(conn, body.challenge_id, expected_hash, max_attempts=5)
-    if consumed is None:
-        raise api_error(
-            status.HTTP_401_UNAUTHORIZED,
-            "unauthenticated",
-            "OTP challenge could not be verified",
-        )
-
-    artisan_row, is_new = artisans.create_if_absent(conn, phone)
-
-    session_ttl = setting_int(
-        settings,
-        "session_ttl_seconds",
-        "SESSION_TTL_SECONDS",
-        DEFAULT_SESSION_TTL_SECONDS,
-    )
+    expected_hash = hash_code(body.challenge_id, body.code, secret=settings.jwt_secret)
     raw_token = secrets.token_urlsafe(32)
-    session_expires = datetime.now(UTC) + timedelta(seconds=session_ttl)
-    auth_sessions.create(
-        conn,
-        artisan_row["id"],
-        token_hash=hash_token(raw_token),
-        expires_at=session_expires,
-    )
+    session_expires = datetime.now(UTC) + timedelta(seconds=settings.session_ttl_seconds)
+
+    with conn_factory() as conn:
+        with tx_context(conn):
+            consumed = otp_repo.consume_challenge(
+                conn,
+                body.challenge_id,
+                expected_hash,
+                max_attempts=5,
+            )
+            if consumed is None:
+                raise api_error(
+                    status.HTTP_401_UNAUTHORIZED,
+                    "unauthenticated",
+                    "OTP challenge could not be verified",
+                )
+            artisan_row, is_new = artisans.create_if_absent(conn, phone)
+            auth_sessions.create(
+                conn,
+                artisan_row["id"],
+                token_hash=hash_token(raw_token),
+                expires_at=session_expires,
+            )
 
     return OtpVerifyResponse(
         session_token=raw_token,

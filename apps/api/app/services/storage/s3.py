@@ -19,22 +19,24 @@ def _is_not_found(exc: ClientError) -> bool:
     return code in {"404", "NoSuchKey", "NotFound"} or status == 404
 
 
+def build_s3_client(settings: Settings) -> Any:
+    """Create the default boto3 S3 client from settings."""
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.s3_endpoint or None,
+        aws_access_key_id=settings.s3_access_key or None,
+        aws_secret_access_key=settings.s3_secret_key or None,
+        region_name=settings.s3_region or "us-east-1",
+        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+    )
+
+
 class S3Storage:
     """S3-compatible object storage using boto3 via asyncio.to_thread."""
 
     def __init__(self, settings: Settings, client: Any | None = None) -> None:
         self._bucket = settings.s3_bucket.strip()
-        if client is not None:
-            self._client = client
-        else:
-            self._client = boto3.client(
-                "s3",
-                endpoint_url=settings.s3_endpoint or None,
-                aws_access_key_id=settings.s3_access_key or None,
-                aws_secret_access_key=settings.s3_secret_key or None,
-                region_name=settings.s3_region or "us-east-1",
-                config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
-            )
+        self._client = client if client is not None else build_s3_client(settings)
 
     def _ensure_bucket(self) -> str:
         if not self._bucket:

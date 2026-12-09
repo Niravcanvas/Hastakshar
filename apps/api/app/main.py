@@ -6,6 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.config import get_settings, validate_settings
 from app.routes import ALL_ROUTERS
 
 _STATUS_ERROR_CODES: dict[int, str] = {
@@ -24,6 +25,7 @@ _STATUS_ERROR_CODES: dict[int, str] = {
 
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
+    validate_settings(get_settings())
     application = FastAPI(title="Hastakshar API", version="0.1.0")
 
     @application.exception_handler(StarletteHTTPException)

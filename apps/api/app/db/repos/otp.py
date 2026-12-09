@@ -11,16 +11,27 @@ def create_challenge(
     phone: str,
     code_hash: str,
     expires_at: datetime,
+    challenge_id: UUID | None = None,
 ) -> dict[str, Any]:
     """Create a new OTP challenge row."""
-    row = conn.execute(
-        """
-        INSERT INTO otp_challenges (phone, code_hash, expires_at)
-        VALUES (%s, %s, %s)
-        RETURNING *
-        """,
-        (phone, code_hash, expires_at),
-    ).fetchone()
+    if challenge_id is None:
+        row = conn.execute(
+            """
+            INSERT INTO otp_challenges (phone, code_hash, expires_at)
+            VALUES (%s, %s, %s)
+            RETURNING *
+            """,
+            (phone, code_hash, expires_at),
+        ).fetchone()
+    else:
+        row = conn.execute(
+            """
+            INSERT INTO otp_challenges (id, phone, code_hash, expires_at)
+            VALUES (%s, %s, %s, %s)
+            RETURNING *
+            """,
+            (challenge_id, phone, code_hash, expires_at),
+        ).fetchone()
     if row is None:
         raise RuntimeError("Failed to create OTP challenge.")
     return row

@@ -108,15 +108,15 @@ def test_admin_comparables_import_row_by_row_validation(api_harness: ApiHarness)
     headers = {"Authorization": f"Bearer {admin_token}"}
 
     csv_content = (
-        "craft,material,size,price_inr,source,source_url,observed_at\n"
-        "Jamdani,Cotton,2.5m,2850,ondc,https://ondc.example/1,2026-11-01\n"
-        ",Cotton,2.5m,2850,ondc,https://ondc.example/2,2026-11-01\n"
-        "Jamdani,Cotton,2.5m,not-a-number,ondc,https://ondc.example/3,2026-11-01\n"
-        "Jamdani,Cotton,2.5m,-100,ondc,https://ondc.example/4,2026-11-01\n"
-        "Jamdani,Cotton,2.5m,3000,ondc,ftp://bad-scheme,2026-11-01\n"
-        "Jamdani,Cotton,2.5m,3100,ondc,https://ondc.example/6,not-a-date\n"
-        "Ikat,Silk,,4200.50,indiahandmade,,2026-11-05\n"
-    ).encode("utf-8")
+        b"craft,material,size,price_inr,source,source_url,observed_at\n"
+        b"Jamdani,Cotton,2.5m,2850,ondc,https://ondc.example/1,2026-11-01\n"
+        b",Cotton,2.5m,2850,ondc,https://ondc.example/2,2026-11-01\n"
+        b"Jamdani,Cotton,2.5m,not-a-number,ondc,https://ondc.example/3,2026-11-01\n"
+        b"Jamdani,Cotton,2.5m,-100,ondc,https://ondc.example/4,2026-11-01\n"
+        b"Jamdani,Cotton,2.5m,3000,ondc,ftp://bad-scheme,2026-11-01\n"
+        b"Jamdani,Cotton,2.5m,3100,ondc,https://ondc.example/6,not-a-date\n"
+        b"Ikat,Silk,,4200.50,indiahandmade,,2026-11-05\n"
+    )
 
     resp = api_harness.client.post(
         "/api/v1/admin/comparables/import",

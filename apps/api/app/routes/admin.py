@@ -24,6 +24,7 @@ from app.deps import (
     encode_cursor,
     get_conn,
     get_redis,
+    get_s3_client,
     get_settings,
     get_storage,
     mask_phone,
@@ -587,6 +588,7 @@ async def readyz(request: Request) -> JSONResponse:
     conn_fn = overrides.get(get_conn, get_conn)
     redis_fn = overrides.get(get_redis, get_redis)
     storage_fn = overrides.get(get_storage, get_storage)
+    s3_client_fn = overrides.get(get_s3_client, get_s3_client)
 
     checks: dict[str, str] = {"db": "error", "redis": "error", "storage": "error"}
 
@@ -625,10 +627,19 @@ async def readyz(request: Request) -> JSONResponse:
                 await _finish_async_gen(redis_gen)
 
         try:
-            sig = inspect.signature(storage_fn)
-            storage_args = (settings,) if sig.parameters else ()
-            storage = await _resolve_dep(storage_fn, *storage_args, stack=stack)
-            await storage.head("artisans/00000000-0000-0000-0000-000000000000/audio/readyz.probe")
+            if storage_fn is get_storage:
+                s3_sig = inspect.signature(s3_client_fn)
+                s3_args = (settings,) if s3_sig.parameters else ()
+                s3_client = await _resolve_dep(s3_client_fn, *s3_args, stack=stack)
+                storage = get_storage(settings, s3_client)
+            else:
+                sig = inspect.signature(storage_fn)
+                storage_args = (settings,) if sig.parameters else ()
+                storage = await _resolve_dep(storage_fn, *storage_args, stack=stack)
+            await storage.head(
+                "00000000-0000-0000-0000-000000000000",
+                "artisans/00000000-0000-0000-0000-000000000000/audio/readyz.probe",
+            )
             checks["storage"] = "ok"
         except Exception:
             checks["storage"] = "error"

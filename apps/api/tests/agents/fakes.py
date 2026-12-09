@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 from collections.abc import Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ from app.db.repos import approvals, pieces
 from app.domain.approval import Approval as DomainApproval
 from app.domain.approval import Decision, can_execute
 from app.domain.approval import Proposal as DomainProposal
+from app.services.storage.base import ObjectInfo, PresignedPut, validate_artisan_key
 
 
 class FakeLLMUnavailable(RuntimeError):
@@ -193,7 +195,7 @@ class FakeTTS:
 
 
 class FakeStorage:
-    """In-memory S3 storage fake returning deterministic signed URLs."""
+    """In-memory S3 storage fake enforcing S3Storage signatures and artisan scoping."""
 
     def __init__(self, *, fail_put: bool = False) -> None:
         self.objects: dict[str, tuple[bytes, str]] = {}
@@ -201,18 +203,65 @@ class FakeStorage:
         self.presign_calls: list[str] = []
         self.fail_put = fail_put
 
-    async def put_bytes(self, key: str, data: bytes, *, content_type: str) -> None:
-        self.put_calls.append((key, content_type))
+    def presign_put(
+        self,
+        artisan_id: UUID | str,
+        key: str,
+        *,
+        content_type: str,
+        max_bytes: int,
+        expires: int = 300,
+    ) -> PresignedPut:
+        validated = validate_artisan_key(artisan_id, key)
+        return PresignedPut(
+            url=f"https://storage.fake/put/{validated}?expires={expires}",
+            method="PUT",
+            headers={"Content-Type": content_type},
+            key=validated,
+            max_bytes=max_bytes,
+            expires_in=expires,
+        )
+
+    def presign_get(
+        self,
+        artisan_id: UUID | str,
+        key: str,
+        *,
+        expires: int = 300,
+    ) -> str:
+        validated = validate_artisan_key(artisan_id, key)
+        self.presign_calls.append(validated)
+        return f"https://storage.fake/{validated}?expires={expires}"
+
+    async def head(self, artisan_id: UUID | str, key: str) -> ObjectInfo | None:
+        validated = validate_artisan_key(artisan_id, key)
+        item = self.objects.get(validated)
+        if item is None:
+            return None
+        data, content_type = item
+        return ObjectInfo(
+            size=len(data),
+            content_type=content_type,
+            etag=hashlib.md5(data).hexdigest(),
+        )
+
+    async def put_bytes(
+        self,
+        artisan_id: UUID | str,
+        key: str,
+        data: bytes,
+        *,
+        content_type: str,
+    ) -> None:
+        validated = validate_artisan_key(artisan_id, key)
+        self.put_calls.append((validated, content_type))
         if self.fail_put:
             raise FakeStorageError("Simulated storage upload failure")
-        self.objects[key] = (data, content_type)
+        self.objects[validated] = (data, content_type)
 
-    async def get_bytes(self, key: str) -> bytes:
-        return self.objects[key][0]
-
-    def presign_get(self, key: str, *, expires: int = 300) -> str:
-        self.presign_calls.append(key)
-        return f"https://storage.fake/{key}?expires={expires}"
+    async def get_bytes(self, artisan_id: UUID | str, key: str) -> bytes:
+        validated = validate_artisan_key(artisan_id, key)
+        return self.objects[validated][0]
 
 
 class FakeRedis:
@@ -263,6 +312,9 @@ class RecordingConn:
         self.sessions: dict[UUID, dict[str, Any]] = {}
         self.messages: list[dict[str, Any]] = []
         self.agent_events: list[dict[str, Any]] = []
+        self.in_transaction = 0
+        self.committed_count = 0
+        self.rolled_back_count = 0
 
     @contextmanager
     def transaction(self) -> Any:
@@ -274,6 +326,7 @@ class RecordingConn:
             copy.deepcopy(self.messages),
             copy.deepcopy(self.agent_events),
         )
+        self.in_transaction += 1
         try:
             yield self
         except Exception:
@@ -285,7 +338,13 @@ class RecordingConn:
                 self.messages,
                 self.agent_events,
             ) = snapshot
+            self.rolled_back_count += 1
             raise
+        else:
+            if self.in_transaction == 1:
+                self.committed_count += 1
+        finally:
+            self.in_transaction -= 1
 
     def seed_piece(
         self,

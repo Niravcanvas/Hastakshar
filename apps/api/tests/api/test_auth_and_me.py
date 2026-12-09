@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+import hashlib
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.deps import get_conn, get_redis, get_settings
+from app.main import create_app
+from app.services.otp.codes import hash_code, verify_code
 from tests.api.conftest import ApiHarness
-from tests.fakes import seed_artisan_with_session
+from tests.fakes import FakeConn, FakeRedis, InMemoryDB, seed_artisan_with_session
 
 
 def test_protected_routes_return_401_without_token(api_harness: ApiHarness) -> None:
@@ -165,3 +172,84 @@ def test_me_get_and_patch_computes_onboarded(api_harness: ApiHarness) -> None:
     )
     assert bad_patch.status_code == 422
     assert bad_patch.json()["error"]["code"] == "validation_error"
+
+
+def test_i4_otp_hmac_hash_session_ttl_and_no_default_demo_otp() -> None:
+    db = InMemoryDB()
+    conn = FakeConn(db)
+    redis = FakeRedis()
+    settings = Settings(
+        _env_file=None,
+        app_env="test",
+        demo_mode=True,
+        demo_otp="654321",
+        jwt_secret="otp-hmac-secret",
+        session_ttl_seconds=1200,
+    )
+    app = create_app()
+
+    def override_conn() -> FakeConn:
+        return conn
+
+    async def override_redis() -> FakeRedis:
+        return redis
+
+    app.dependency_overrides[get_conn] = override_conn
+    app.dependency_overrides[get_redis] = override_redis
+    app.dependency_overrides[get_settings] = lambda: settings
+
+    with TestClient(app) as client:
+        phone = "+919855555555"
+        req = client.post("/api/v1/auth/otp/request", json={"phone": phone})
+        assert req.status_code == 202
+        cid = UUID(req.json()["challenge_id"])
+
+        stored = db.otp_challenges[cid]
+        unsalted = hashlib.sha256(f"{phone}:654321".encode()).hexdigest()
+        assert stored["code_hash"] != unsalted
+        assert stored["code_hash"] == hash_code(cid, "654321", secret="otp-hmac-secret")
+        assert verify_code(cid, "654321", stored["code_hash"], secret="otp-hmac-secret")
+
+        before_verify = datetime.now(UTC)
+        ver = client.post(
+            "/api/v1/auth/otp/verify",
+            json={"challenge_id": str(cid), "code": "654321"},
+        )
+        assert ver.status_code == 200
+        expires_at = datetime.fromisoformat(ver.json()["expires_at"])
+        delta = (expires_at - before_verify).total_seconds()
+        assert 1190 <= delta <= 1210
+
+        # Empty DEMO_OTP must fail with 503 rather than falling back to "123456".
+        settings_empty = Settings(
+            _env_file=None,
+            app_env="test",
+            demo_mode=True,
+            demo_otp="",
+            jwt_secret="otp-hmac-secret",
+        )
+        app.dependency_overrides[get_settings] = lambda: settings_empty
+        bad_req = client.post("/api/v1/auth/otp/request", json={"phone": "+919866666666"})
+        assert bad_req.status_code == 503
+        assert bad_req.json()["error"]["code"] == "upstream_unavailable"
+
+
+def test_i5_otp_verify_401_commits_increment_attempts_in_own_tx(
+    api_harness: ApiHarness,
+) -> None:
+    req = api_harness.client.post(
+        "/api/v1/auth/otp/request",
+        json={"phone": "+919877777777"},
+    )
+    assert req.status_code == 202
+    cid = UUID(req.json()["challenge_id"])
+    tx_before = api_harness.conn.committed_tx_count
+
+    bad = api_harness.client.post(
+        "/api/v1/auth/otp/verify",
+        json={"challenge_id": str(cid), "code": "000000"},
+    )
+    assert bad.status_code == 401
+    assert api_harness.db.otp_challenges[cid]["attempts"] == 1
+    assert api_harness.conn.committed_tx_count > tx_before
+    assert api_harness.conn.rolled_back_tx_count == 0
