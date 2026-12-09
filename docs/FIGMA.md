@@ -37,4 +37,6 @@ Pages are laid out left to right, in columns, so a laptop screen shows content w
 
 ## Illustration page
 
-Page `Illustration` (frame `41:538`): the wordmark, the multi-script wordmark and the four Open Peeps figures in `apps/web/public/illustrations/`. The `Design system` page has an `Illustration` frame (`47:682`) showing the four approved placements and their rules (see `docs/BRAND.md`).
+Page `Illustration` (frame `41:538`): our wordmark, the multi-script wordmark and 13 Open Doodles drawings (CC0, accents recoloured to thread colours), imported from `apps/web/public/` as editable vectors. Sources and changes: `apps/web/public/illustrations/LICENSE-NOTES.md`.
+
+The `Design system` page has an `Illustration` frame showing the four approved placements and their rules (see `docs/BRAND.md`).
