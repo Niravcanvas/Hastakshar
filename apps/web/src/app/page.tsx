@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Check, X } from "lucide-react";
 import { LinkButton } from "@/components/Button";
+import { AmbientVideo } from "@/components/site/AmbientVideo";
 import { NewsletterSection } from "@/components/site/NewsletterSection";
 import { PublicSiteShell } from "@/components/site/PublicSiteShell";
 import { JOURNAL_ENTRIES } from "@/content/journal";
@@ -172,13 +173,10 @@ export default function HomePage() {
         <div className="max-w-[1200px] mx-auto px-5 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
           <div className="lg:col-span-5 lg:sticky lg:top-24">
             <div className="relative aspect-[4/3] lg:aspect-[4/5] w-full overflow-clip rounded border border-neutral-line bg-neutral-canvas">
-              <Image
-                src="/photos/hands-fringe.jpg"
-                alt="Hands finishing the knotted fringe of a handwoven textile"
-                fill
-                loading="lazy"
-                sizes="(min-width: 1024px) 440px, 100vw"
-                className="object-cover"
+              <AmbientVideo
+                src="/videos/weaving-hands.mp4"
+                poster="/videos/weaving-hands.jpg"
+                ariaLabel="A weaver working a loom with a white fringe"
               />
             </div>
           </div>
@@ -207,6 +205,17 @@ export default function HomePage() {
               ))}
             </ol>
           </div>
+        </div>
+      </section>
+
+      {/* Loom video */}
+      <section className="w-full overflow-clip bg-neutral-surface">
+        <div className="relative aspect-video w-full lg:max-h-[90svh]">
+          <AmbientVideo
+            src="/videos/weaving-loom.mp4"
+            poster="/videos/weaving-loom.jpg"
+            ariaLabel="Hands working a wooden handloom"
+          />
         </div>
       </section>
 

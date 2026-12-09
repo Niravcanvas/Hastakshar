@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Image from "next/image";
+import { AmbientVideo } from "@/components/site/AmbientVideo";
 import { NewsletterSection } from "@/components/site/NewsletterSection";
 import { PublicSiteShell } from "@/components/site/PublicSiteShell";
 
@@ -39,15 +39,12 @@ export default function AboutPage() {
         </header>
 
         <div className="relative aspect-[4/3] lg:aspect-[5/2] w-full overflow-clip bg-neutral-surface">
-            <Image
-              src="/photos/loom-still.jpg"
-              alt="Wooden handloom with patterned cloth in natural daylight"
-              fill
-              priority
-              sizes="100vw"
-              className="object-cover"
-            />
-          </div>
+          <AmbientVideo
+            src="/videos/weaving-story.mp4"
+            poster="/videos/weaving-story.jpg"
+            ariaLabel="Hands weaving red and green cloth on a wooden loom"
+          />
+        </div>
 
         <div className="max-w-[680px] mx-auto px-5 lg:px-0 py-12 lg:py-20 space-y-10">
           <p className="text-xl sm:text-2xl font-medium text-neutral-ink leading-relaxed">
