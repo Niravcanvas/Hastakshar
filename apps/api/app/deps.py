@@ -28,9 +28,9 @@ from app.config import get_settings as config_get_settings
 from app.db import pool as db_pool
 from app.db.repos import auth_sessions
 from app.domain.canonical import to_utc_iso
-from app.services.llm import LLM, GroqLLM
+from app.services.llm import LLM, GeminiLLM
 from app.services.otp import DemoModeOTP, OTPProvider, OTPUnavailable
-from app.services.speech import STT, TTS, FallbackSTT, GroqWhisperSTT, SarvamSTT, SarvamTTS
+from app.services.speech import STT, TTS, GeminiSTT, GeminiTTS
 from app.services.storage import S3Storage, Storage, key_for
 from app.services.storage.s3 import build_s3_client
 
@@ -454,27 +454,24 @@ def get_llm(
     settings: Annotated[Settings, Depends(get_settings)],
     client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
 ) -> LLM:
-    """Instantiate the Groq LLM service."""
-    return GroqLLM(settings, client=client)
+    """Instantiate the Gemini LLM service."""
+    return GeminiLLM(settings, client=client)
 
 
 def get_stt(
     settings: Annotated[Settings, Depends(get_settings)],
     client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
 ) -> STT:
-    """Instantiate FallbackSTT (Sarvam primary, Groq Whisper secondary)."""
-    return FallbackSTT(
-        SarvamSTT(settings, client=client),
-        GroqWhisperSTT(settings, client=client),
-    )
+    """Instantiate the Gemini STT service."""
+    return GeminiSTT(settings, client=client)
 
 
 def get_tts(
     settings: Annotated[Settings, Depends(get_settings)],
     client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
 ) -> TTS:
-    """Instantiate the Sarvam TTS service."""
-    return SarvamTTS(settings, client=client)
+    """Instantiate the Gemini TTS service."""
+    return GeminiTTS(settings, client=client)
 
 
 def get_agent_registry(

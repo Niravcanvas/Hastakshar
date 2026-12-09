@@ -17,9 +17,10 @@ def test_settings_defaults_and_admin_phones_parsing(monkeypatch: pytest.MonkeyPa
     cfg = Settings(_env_file=None)
     assert cfg.app_env == "development"
     assert cfg.session_ttl_seconds == 86400
-    assert cfg.groq_model == "qwen/qwen3.8-27b"
-    assert cfg.groq_stt_model == "whisper-large-v3-turbo"
-    assert cfg.sarvam_tts_lang_param == "target_language_code"
+    assert cfg.gemini_model == "gemini-4-hydrogen"
+    assert cfg.gemini_stt_model == "gemini-3.5-transcribe"
+    assert cfg.gemini_tts_model == "gemini-3.8-flash-tts"
+    assert cfg.gemini_tts_voice == "Kore"
     assert cfg.stt_min_confidence == 0.5
     assert cfg.max_audio_bytes == 2097152
     assert cfg.max_photo_bytes == 8388608
@@ -64,16 +65,14 @@ def test_validate_settings_production_guards() -> None:
 
 
 def test_service_packages_export_exact_spec_symbols() -> None:
-    assert set(llm.__all__) == {"LLM", "GroqLLM", "LLMUnavailable", "LLMInvalidOutput"}
+    assert set(llm.__all__) == {"LLM", "GeminiLLM", "LLMUnavailable", "LLMInvalidOutput"}
     assert set(speech.__all__) == {
         "STT",
         "TTS",
         "Transcript",
         "Audio",
-        "FallbackSTT",
-        "SarvamSTT",
-        "GroqWhisperSTT",
-        "SarvamTTS",
+        "GeminiSTT",
+        "GeminiTTS",
         "SpeechUnavailable",
     }
     assert set(storage.__all__) == {
@@ -134,18 +133,15 @@ async def test_create_app_calls_validate_settings_and_deps_wire_real_services(
         app_env="test",
         demo_mode=True,
         demo_otp="987654",
-        groq_api_key="groq-key",
-        sarvam_api_key="sarvam-key",
+        gemini_api_key="gemini-key",
     )
     async with httpx.AsyncClient() as client:
         llm_svc = app_deps.get_llm(cfg, client)
         stt_svc = app_deps.get_stt(cfg, client)
         tts_svc = app_deps.get_tts(cfg, client)
-        assert isinstance(llm_svc, llm.GroqLLM)
-        assert isinstance(stt_svc, speech.FallbackSTT)
-        assert isinstance(stt_svc._primary, speech.SarvamSTT)
-        assert isinstance(stt_svc._secondary, speech.GroqWhisperSTT)
-        assert isinstance(tts_svc, speech.SarvamTTS)
+        assert isinstance(llm_svc, llm.GeminiLLM)
+        assert isinstance(stt_svc, speech.GeminiSTT)
+        assert isinstance(tts_svc, speech.GeminiTTS)
 
     otp_svc = app_deps.get_otp(cfg)
     assert isinstance(otp_svc, otp.DemoModeOTP)

@@ -114,7 +114,7 @@ describe("API contract schemas & requests", () => {
           metadata: {
             turn_id: "turn-9",
             step: "route",
-            provider: "groq",
+            provider: "gemini",
             ok: true,
           },
           created_at: "2026-12-09T10:00:00Z",
@@ -125,7 +125,7 @@ describe("API contract schemas & requests", () => {
 
     expect(trace.events[0]?.step).toBe("route");
     expect(trace.events[0]?.turn_id).toBe("turn-9");
-    expect(trace.events[0]?.provider).toBe("groq");
+    expect(trace.events[0]?.provider).toBe("gemini");
     expect(trace.events[0]?.ok).toBe(true);
 
     const ready = ReadyzResponseSchema.parse({

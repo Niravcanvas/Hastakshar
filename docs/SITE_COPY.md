@@ -83,7 +83,7 @@ Draft for a prototype · last updated 10 December 2026 · not reviewed by a lawy
 
 **What we use it for.** Running your account, preparing listings and prices, carrying out only what you approved, and keeping a record of approvals.
 
-**Who else processes it.** Sarvam turns speech into text and text into speech. Groq processes text to understand it and word replies. Razorpay handles payments, in test mode only. Photos and recordings are kept in our own file storage.
+**Who else processes it.** Google's Gemini service turns speech into text and text into speech, and processes text to understand it and word replies. Razorpay handles payments, in test mode only. Photos and recordings are kept in our own file storage.
 
 **What is public.** For a published piece: the maker's name, village or cluster, story, photos, claims and price. Never the phone number.
 

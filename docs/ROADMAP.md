@@ -11,7 +11,7 @@ Set by the owner on 2026-12-10: real artisans using a deployed build for real pi
 | Level | Proof needed | Status on 2026-12-10 |
 | --- | --- | --- |
 | 4 | Parts work together on a developer machine | In progress: sign-in, profile setup and photo upload verified in the browser against local Postgres, Redis and versitygw |
-| 5 | Voice turn, approval, price and listing work with live Groq and Sarvam | Blocked on keys (**K**) |
+| 5 | Voice turn, approval, price and listing work with live Gemini | Blocked on keys (**K**) |
 | 6 | The same, deployed, on real phones, Hindi and Marathi checked by speakers | Needs hosting (**H**) |
 | 7 | 2 to 5 artisans use it for real pieces, with records of what happened | Needs pilot artisans and a real OTP provider (**H**, **K**) |
 
@@ -44,7 +44,7 @@ Known gaps from the 2026-12-10 walkthrough: orders and inquiries routes answer 5
 
 Goal: a person can sign in, create a piece, upload a photo, and see it back. Nothing hard-coded.
 
-- [ ] **Services layer** (`apps/api/app/services/`): `llm` (Groq), `speech` (Sarvam STT/TTS with Groq Whisper fallback), `storage` (S3 presigned upload and read), `otp` (provider interface + `DEMO_MODE` implementation), each behind a Protocol, each with tests using `httpx.MockTransport` (spec: AGENTS_SPEC §1)
+- [ ] **Services layer** (`apps/api/app/services/`): `llm` (Gemini), `speech` (Gemini STT/TTS), `storage` (S3 presigned upload and read), `otp` (provider interface + `DEMO_MODE` implementation), each behind a Protocol, each with tests using `httpx.MockTransport` (spec: AGENTS_SPEC §1)
 - [x] **Auth and sessions**: phone OTP, Redis sessions with expiry and rate limits, `artisan_id` resolved once per request (API §Auth)
 - [ ] **Core routes**: `/me`, pieces CRUD, upload URLs, comparables import, health (API §Routes)
 - [x] **Migration 0003**: `is_fixture` flags, `comparables` provenance columns (`source_url`, `observed_at`, `imported_by`), `state_wages` config table, `otp_challenges`
@@ -65,7 +65,7 @@ Goal: speak, hear a reply, and approve or reject by voice or button, safely.
 
 ## M3 · The agents
 
-The five agents are written and pass their tests with test doubles. None has run against live Groq, Sarvam or a real Postgres, so they stay `[~]`.
+The five agents are written and pass their tests with test doubles. None has run against live Gemini, so they stay `[~]`.
 
 - [~] **Darpan** (photos): quality check and retake prompts, attribute extraction into claims with evidence, Truth-Lock gate
 - [~] **Kahani** (story): native-language story plus normalized English, craft terms preserved
@@ -130,4 +130,4 @@ Wave 3 (M4–M5): commerce, channels, admin.
 | Source of real market comparables | Mol band quality | floor only, band unavailable |
 | Real Marathi speaker | M6 QA | developer-checked only |
 | Hosting target (Render, Fly, a VPS, R2) | M6 deploy | local Docker Compose |
-| Razorpay test keys, Groq and Sarvam keys | M2–M4 verification against live APIs | code complete, live calls unverified |
+| Razorpay test keys, a Gemini API key on a billed project | M2–M4 verification against live APIs | code complete, live calls unverified |

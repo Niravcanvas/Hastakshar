@@ -6,7 +6,7 @@ Exact interfaces for `apps/api/app/services/` and `apps/api/app/agents/`. Code a
 
 Each service has a Protocol in `base.py` of its package, one real implementation, typed errors, and tests that use `httpx.MockTransport` (never the network). Real keys come from `Settings`; missing key means the service reports `Unavailable` (typed error), it never returns invented output.
 
-### 1.1 `llm` (Groq)
+### 1.1 `llm` (Gemini)
 
 ```python
 class LLM(Protocol):
@@ -16,11 +16,11 @@ class LLM(Protocol):
                             max_tokens: int = 200) -> str: ...
 ```
 
-- Endpoint `POST https://api.groq.com/openai/v1/chat/completions`, `Authorization: Bearer $GROQ_API_KEY`, model from `GROQ_MODEL` (default `qwen/qwen3.8-27b`). JSON mode via `response_format={"type":"json_object"}`; the result is validated against `schema`; one retry on invalid JSON with the validation error appended; then raise `LLMInvalidOutput`.
+- Endpoint `POST https://generativelanguage.googleapis.com/v1beta/interactions`, header `x-goog-api-key: $GEMINI_API_KEY`, model from `GEMINI_MODEL` (default `gemini-4-hydrogen`). Does not send `temperature`, `top_p`, or `top_k`. JSON mode via `response_format={"type":"text","mime_type":"application/json","schema": schema.model_json_schema()}`; the result is validated against `schema`; one retry on invalid JSON with the validation error appended; then raise `LLMInvalidOutput`.
 - Retries: 2 on 429/5xx with jittered backoff honouring `Retry-After`; per-call timeout 8 s; raises `LLMUnavailable` after.
-- Strips reasoning blocks (`<think>…</think>`) before parsing. Never logs prompts that contain phone numbers.
+- Strips reasoning blocks (`<think>…</think>`) before parsing. Never logs prompts that contain phone numbers or API keys.
 
-### 1.2 `speech`
+### 1.2 `speech` (Gemini)
 
 ```python
 class STT(Protocol):
@@ -30,10 +30,9 @@ class TTS(Protocol):
 Transcript = {text, lang, confidence: float | None, provider}
 ```
 
-- STT order: Sarvam (`POST https://api.sarvam.ai/speech-to-text`, header `api-subscription-key`, multipart `file`, `model` from `SARVAM_STT_MODEL`, `mode=transcribe`, language auto-detect unless `lang_hint`), then Groq Whisper (`POST https://api.groq.com/openai/v1/audio/transcriptions`, model from `GROQ_STT_MODEL`, `response_format=verbose_json`). Sarvam REST accepts roughly 30 s of audio, so the route rejects longer clips.
-- TTS order: Sarvam (`POST https://api.sarvam.ai/text-to-speech`, JSON `{text, <language param>, model from SARVAM_TTS_MODEL, speaker from SARVAM_TTS_SPEAKER}`; response `audios[0]` is base64 audio). The language parameter name differs between doc pages (`language_code` vs `target_language_code`): make it one constant, `SARVAM_TTS_LANG_PARAM`, and cover both in tests. If Sarvam fails, return `TTSUnavailable`; the client then uses browser `speechSynthesis` (the API reports `degraded: ["tts_fallback"]`).
+- STT: `POST https://generativelanguage.googleapis.com/v1beta/interactions`, header `x-goog-api-key: $GEMINI_API_KEY`. Strips codec parameters and maps `audio/mp4` to `audio/m4a`. Uses `GEMINI_STT_MODEL` (default `gemini-3.5-transcribe`) with `generation_config.transcription_config={"mode":"verbatim","language_codes":[lang_hint]}` (omitting `language_codes` when unknown). For Tamil (`ta*`), uses `GEMINI_MODEL` (`gemini-4-hydrogen`) with the audio block and verbatim transcription prompt. Empty or missing text stays empty.
+- TTS: `POST https://generativelanguage.googleapis.com/v1beta/interactions`, model from `GEMINI_TTS_MODEL` (default `gemini-3.8-flash-tts`), `response_format={"type":"audio"}`, `generation_config={"speech_config":[{"voice": GEMINI_TTS_VOICE}]}` (default `Kore`); unary output is WAV 24 kHz mono. If Gemini TTS fails, return `SpeechUnavailable`; the client then uses browser `speechSynthesis` (the API reports `degraded: ["tts_fallback"]`).
 - Text over 2,500 characters is split at sentence boundaries. Confidence below `STT_MIN_CONFIDENCE` (default 0.5) lets the coordinator ask to repeat.
-- **Unverified against the live Sarvam API until keys exist**; every Sarvam call site is isolated so a field rename is a one-line change. The report must say so.
 
 ### 1.3 `storage` (S3 API)
 
@@ -62,8 +61,8 @@ Codes are random 6 digits, stored hashed with expiry in `otp_challenges`; the re
 
 | Package | Exports (in `__init__.py`) |
 | --- | --- |
-| `app.services.llm` | `LLM` (Protocol), `GroqLLM`, `LLMUnavailable`, `LLMInvalidOutput` |
-| `app.services.speech` | `STT`, `TTS` (Protocols), `Transcript`, `Audio`, `FallbackSTT`, `SarvamSTT`, `GroqWhisperSTT`, `SarvamTTS`, `SpeechUnavailable` |
+| `app.services.llm` | `LLM` (Protocol), `GeminiLLM`, `LLMUnavailable`, `LLMInvalidOutput` |
+| `app.services.speech` | `STT`, `TTS` (Protocols), `Transcript`, `Audio`, `GeminiSTT`, `GeminiTTS`, `SpeechUnavailable` |
 | `app.services.storage` | `Storage` (Protocol), `S3Storage`, `PresignedPut`, `ObjectInfo`, `key_for`, `StorageError` |
 | `app.services.otp` | `OTPProvider` (Protocol), `DemoModeOTP`, `OTPUnavailable` |
 

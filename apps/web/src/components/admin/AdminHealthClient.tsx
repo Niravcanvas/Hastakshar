@@ -9,8 +9,7 @@ const SERVICES = [
   { key: "db", altKey: "database", label: "Database", usedFor: "Everything" },
   { key: "redis", altKey: "redis", label: "Redis", usedFor: "Sessions, rate limits" },
   { key: "storage", altKey: "storage", label: "Storage", usedFor: "Photos and audio" },
-  { key: "groq", altKey: "groq", label: "Groq", usedFor: "Understanding and wording" },
-  { key: "sarvam", altKey: "sarvam", label: "Sarvam", usedFor: "Speech in and out" },
+  { key: "gemini", altKey: "gemini", label: "Gemini", usedFor: "Understanding, wording, and speech" },
   { key: "razorpay", altKey: "razorpay", label: "Razorpay", usedFor: "Test payments" },
 ] as const;
 

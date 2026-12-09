@@ -22,7 +22,7 @@ const SECTIONS = [
   },
   {
     heading: "Who else processes it",
-    body: "Sarvam turns speech into text and text into speech. Groq processes text to understand it and word replies. Razorpay handles payments, in test mode only. Photos and recordings are kept in our own file storage.",
+    body: "Google's Gemini service turns speech into text and text into speech, and processes text to understand it and word replies. Razorpay handles payments, in test mode only. Photos and recordings are kept in our own file storage.",
   },
   {
     heading: "What is public",

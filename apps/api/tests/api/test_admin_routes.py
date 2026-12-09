@@ -442,8 +442,8 @@ def test_admin_orders_inquiries_comparables_wages_settings(api_harness: ApiHarne
     assert s_data["proposal_ttl_hours"] == 24
     assert s_data["max_recording_seconds"] == 25
     assert "jwt_secret" not in s_data
-    assert "groq_api_key" not in s_data
-    assert isinstance(s_data["configured"]["groq_api_key"], bool)
+    assert "gemini_api_key" not in s_data
+    assert isinstance(s_data["configured"]["gemini_api_key"], bool)
     assert all("*" in p for p in s_data["admin_phones_masked"])
 
 

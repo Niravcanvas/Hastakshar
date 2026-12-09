@@ -19,7 +19,7 @@ Status: **draft for team review**, follows the Proposed decisions D-02 to D-09 i
 │          domain/ (pure, tested): pricing · capacity · approval · truth_lock │
 │                                  · provenance (Ed25519)                     │
 │          db/ scoped repositories (artisan_id on every call)                 │
-│          services/: llm (Groq) · speech (Sarvam → fallbacks) · storage (S3) │
+│          services/: llm (Gemini) · speech (Gemini) · storage (S3)           │
 │                     · whatsapp · ondc (Beckn payloads / mock BPP)           │
 └──────┬──────────────┬──────────────┬───────────────────────────────────────┘
        ▼              ▼              ▼

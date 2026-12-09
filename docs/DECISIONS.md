@@ -40,9 +40,9 @@ Darpan outputs a list of claims, each with its evidence (`photo:<id>`, `transcri
 
 A canonical JSON record per piece (artisan, cluster, piece id, key attributes, photo hashes, approval ids, created_at) signed with an Ed25519 server key. The QR carries the story URL plus a short signature; the story page verifies and shows "Verified by Hastakshar" or "Not verified". Leaves room for Kosha-style loom evidence later.
 
-## D-08 · Speech: Sarvam first, fallbacks kept — Proposed
+## D-08 · Speech and agents on Google Gemini — Accepted (owner, 2026-12-10)
 
-STT: Sarvam Saaras (22 languages) → fallback Groq `whisper-large-v3-turbo`. TTS: Sarvam Bulbul v4 → fallback browser `speechSynthesis`. Keep the env switches. Local Faster-Whisper/Piper stays as R&D only (not in the product path). Demo languages: **Hindi + one non-Hindi** (to prove "no Hindi-only assumption"); pick the second from whoever we can get a real speaker for.
+Replaces Sarvam and Groq. Agents: `gemini-4-hydrogen`. STT: `gemini-3.5-transcribe` in verbatim mode; Tamil is not in its language list, so Tamil goes to `gemini-4-hydrogen` as audio input. TTS: `gemini-3.8-flash-tts`. One provider means no speech fallback: when it is down the screen asks the artisan to type. Gemini returns no transcript confidence, so only empty transcripts are rejected before the classifier. Real people's voices need a project with billing on: free-tier content may be used by Google and read by reviewers. Demo languages: **Hindi + one non-Hindi**; pick the second from whoever we can get a real speaker for.
 
 ## D-09 · One stack, written down once — Proposed
 
@@ -53,7 +53,7 @@ STT: Sarvam Saaras (22 languages) → fallback Groq `whisper-large-v3-turbo`. TT
 | DB | PostgreSQL 16 + pgvector, SQL migrations (plain `.sql`, numbered) |
 | Cache / jobs | Redis (sessions, rate limits, a small job queue for speech) |
 | Media | S3 API: versitygw locally (MinIO images stopped being downloadable, 2026-12-10), Cloudflare R2 if deployed |
-| AI | Groq Qwen for agents; Sarvam for speech |
+| AI | Google Gemini for agents and speech (D-08) |
 | Channels | PWA first; WhatsApp Cloud API webhook (real if time, simulator otherwise); ONDC Beckn payloads + mock BPP |
 
 Removed from all docs and from the deck: LangGraph, Drizzle, Go gateway, Rust fast paths, Bhashini-as-current (mention as future), Polaris.
@@ -92,7 +92,7 @@ White canvas, warm greys, ink text; five thread colours (indigo, lac, rose, turm
 1. Hackathon name, **submission deadline**, judging criteria, demo format (live or video)?
 2. Where should the new repo live — keep `joyboy-pega/Hastakshar` (re-initialised), or a new org/repo name? Who should be admin?
 3. Second demo language, and do we have a real speaker (ideally an artisan) for it?
-4. Budget for paid Groq and Sarvam keys during judging (free tiers rate-limit)?
+4. Budget for the billed Gemini project during judging and the pilot?
 5. Pilot partner name for slide 13 (currently "[name]", "[30] artisans")?
 6. Do we register as a real ONDC seller app, or present ONDC as payloads + mock (honest framing)?
 
@@ -100,6 +100,6 @@ White canvas, warm greys, ink text; five thread colours (indigo, lac, rose, turm
 
 - Second demo language: **Marathi** (after Hindi).
 - ONDC: **labelled sandbox** (mock BPP), no real registration.
-- Groq and Sarvam: **free tiers only**; design for rate limits (retries, fallbacks, cached demo replies must be labelled).
+- Gemini: design for rate limits (retries; cached demo replies must be labelled). Use a billed project before any real artisan's voice is sent (D-08).
 - Hackathon name, deadline, demo speaker: **still open**.
 - Repo host and pilot partner: **still open** (owner will create the GitHub repo and add the remote).

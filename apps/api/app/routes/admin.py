@@ -1509,8 +1509,7 @@ def admin_settings(
         admin_phones_masked=[mask_phone(p) for p in phones_list],
         fixtures_hidden=settings.app_env.strip().lower() == "production",
         configured={
-            "groq_api_key": bool(getattr(settings, "groq_api_key", "")),
-            "sarvam_api_key": bool(getattr(settings, "sarvam_api_key", "")),
+            "gemini_api_key": bool(getattr(settings, "gemini_api_key", "")),
             "provenance_key": bool(getattr(settings, "provenance_key_path", "")),
             "s3": bool(
                 getattr(settings, "s3_endpoint", "") and getattr(settings, "s3_bucket", "")

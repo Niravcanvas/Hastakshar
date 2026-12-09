@@ -76,19 +76,47 @@ def test_i7_e2e_create_app_real_services_with_outermost_overrides() -> None:
     def http_handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content.decode("utf-8"))
         http_calls.append((str(request.url), body))
-        if str(request.url) == "https://api.groq.com/openai/v1/chat/completions":
-            if body.get("response_format") == {"type": "json_object"}:
+        if str(request.url) == "https://generativelanguage.googleapis.com/v1beta/interactions":
+            model = body.get("model")
+            if model == "gemini-4-hydrogen":
+                if body.get("response_format", {}).get("mime_type") == "application/json":
+                    return httpx.Response(
+                        200,
+                        json={
+                            "steps": [
+                                {
+                                    "type": "model_output",
+                                    "content": [
+                                        {"type": "text", "text": '{"intent": "smalltalk"}'}
+                                    ],
+                                }
+                            ]
+                        },
+                    )
+                reply_txt = "नमस्ते! मैं आपकी मदद के लिए तैयार हूँ।"
                 return httpx.Response(
                     200,
-                    json={"choices": [{"message": {"content": '{"intent": "smalltalk"}'}}]},
+                    json={
+                        "steps": [
+                            {
+                                "type": "model_output",
+                                "content": [{"type": "text", "text": reply_txt}],
+                            }
+                        ]
+                    },
                 )
-            reply_txt = "नमस्ते! मैं आपकी मदद के लिए तैयार हूँ।"
-            return httpx.Response(
-                200,
-                json={"choices": [{"message": {"content": reply_txt}}]},
-            )
-        if str(request.url) == "https://api.sarvam.ai/text-to-speech":
-            return httpx.Response(200, json={"audios": [encoded_wav]})
+            if model == "gemini-3.8-flash-tts":
+                return httpx.Response(
+                    200,
+                    json={
+                        "steps": [
+                            {
+                                "type": "model_output",
+                                "content": [{"type": "audio", "data": encoded_wav}],
+                            }
+                        ]
+                    },
+                )
         raise AssertionError(f"Unexpected HTTP call: {request.url}")
 
     settings = Settings(
@@ -97,8 +125,7 @@ def test_i7_e2e_create_app_real_services_with_outermost_overrides() -> None:
         demo_mode=True,
         demo_otp="654321",
         jwt_secret="e2e-real-services-secret",
-        groq_api_key="test-groq-key",
-        sarvam_api_key="test-sarvam-key",
+        gemini_api_key="test-gemini-key",
         s3_bucket="hastakshar-media",
         session_ttl_seconds=3600,
     )
@@ -184,7 +211,7 @@ def test_i7_e2e_create_app_real_services_with_outermost_overrides() -> None:
             {"key": photo_key, "sha256": photo_sha, "bytes": len(photo_bytes)}
         ]
 
-        # 6. POST /api/v1/turn text (real GroqLLM + real SarvamTTS + real S3Storage)
+        # 6. POST /api/v1/turn text (real GeminiLLM + real GeminiTTS + real S3Storage)
         turn_resp = client.post(
             "/api/v1/turn",
             headers=headers,
@@ -202,6 +229,15 @@ def test_i7_e2e_create_app_real_services_with_outermost_overrides() -> None:
         assert turn_data["piece"]["id"] == piece_id
         assert len(turn_data["piece"]["photos"]) == 1
         assert len(http_calls) == 3
-        assert http_calls[0][0] == "https://api.groq.com/openai/v1/chat/completions"
-        assert http_calls[1][0] == "https://api.groq.com/openai/v1/chat/completions"
-        assert http_calls[2][0] == "https://api.sarvam.ai/text-to-speech"
+        assert (
+            http_calls[0][0]
+            == "https://generativelanguage.googleapis.com/v1beta/interactions"
+        )
+        assert (
+            http_calls[1][0]
+            == "https://generativelanguage.googleapis.com/v1beta/interactions"
+        )
+        assert (
+            http_calls[2][0]
+            == "https://generativelanguage.googleapis.com/v1beta/interactions"
+        )
