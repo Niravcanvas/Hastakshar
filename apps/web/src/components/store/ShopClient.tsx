@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { BadgeCheck, MapPin, ShieldCheck, X } from "lucide-react";
-import { CraftTag } from "@/components/CraftTag";
 import { StateArt } from "@/components/StateArt";
 import type { PublicPiece } from "@/lib/api";
 import { formatOptionalRupees, parseRupeeNumber } from "@/lib/format";
@@ -12,7 +11,6 @@ import {
   getPublicCraft,
   getPublicMakerName,
   getPublicPhotoUrl,
-  threadForCraft,
 } from "@/lib/publicPiece";
 import { cn } from "@/lib/utils";
 import { useStore } from "./StoreContext";
@@ -227,13 +225,13 @@ export function ShopClient({ initialPieces, status, errorMessage }: ShopClientPr
                     aria-pressed={pressed}
                     onClick={() => setSelectedCrafts((prev) => toggleInList(prev, craft))}
                     className={cn(
-                      "inline-flex items-center min-h-[44px] rounded border px-1.5 py-1 shrink-0 transition-colors",
+                      "inline-flex items-center min-h-[44px] px-2 text-sm shrink-0 transition-colors",
                       pressed
-                        ? "border-neutral-ink bg-neutral-sunken"
-                        : "border-transparent bg-transparent hover:bg-neutral-surface"
+                        ? "font-medium text-neutral-ink underline underline-offset-8"
+                        : "text-neutral-muted hover:text-neutral-ink"
                     )}
                   >
-                    <CraftTag label={craft.toLowerCase()} thread={threadForCraft(craft)} />
+                    {craft}
                   </button>
                 );
               })}
@@ -310,7 +308,6 @@ export function ShopClient({ initialPieces, status, errorMessage }: ShopClientPr
             >
               {filteredProducts.map((piece) => {
                 const title = piece.title ?? "Handmade piece";
-                const craft = getPublicCraft(piece);
                 const makerName = getPublicMakerName(piece);
                 const cluster = getPublicCluster(piece);
                 const photoUrl = getPublicPhotoUrl(piece);
@@ -369,10 +366,6 @@ export function ShopClient({ initialPieces, status, errorMessage }: ShopClientPr
                               {cluster ? `${makerName} · ${cluster}` : makerName}
                             </span>
                           </p>
-                        </div>
-
-                        <div className="hidden lg:block pt-1">
-                          <CraftTag label={craft.toLowerCase()} thread={threadForCraft(craft)} />
                         </div>
                       </div>
                     </article>

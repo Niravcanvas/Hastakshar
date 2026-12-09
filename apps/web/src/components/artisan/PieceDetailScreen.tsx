@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, BadgeCheck, Camera, QrCode } from "lucide-react";
 import { Button, LinkButton } from "@/components/Button";
-import { CraftTag } from "@/components/CraftTag";
 import { ProposalCard } from "@/components/ProposalCard";
 import { StatusPill } from "@/components/StatusPill";
 import { useArtisanSession } from "@/components/artisan/ArtisanSessionContext";
@@ -206,7 +205,7 @@ export function PieceDetailScreen({ pieceId }: { pieceId: string }) {
 
       <header className="space-y-3 border border-neutral-line rounded p-5 bg-neutral-canvas">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {craftAttr ? <CraftTag label={craftAttr} thread="lac" /> : <span />}
+          <span className="text-sm text-neutral-muted">{craftAttr}</span>
           <StatusPill
             status={pendingProposal ? "waiting" : piece.truth_lock_passed ? "haan" : "waiting"}
             label={pendingProposal ? strings.waitingAnswer : piece.stage}

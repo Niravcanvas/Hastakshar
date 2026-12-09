@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Globe, LogOut, MapPin, ShieldCheck, User } from "lucide-react";
 import { Button } from "@/components/Button";
-import { CraftTag } from "@/components/CraftTag";
 import { StatusPill } from "@/components/StatusPill";
 import { useArtisanSession } from "@/components/artisan/ArtisanSessionContext";
 import { logout } from "@/lib/api";
@@ -84,7 +83,7 @@ export function ProfileScreen() {
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           {artisan.craft ? (
-            <CraftTag label={artisan.craft} thread="lac" />
+            <span className="text-base font-medium text-neutral-ink">{artisan.craft}</span>
           ) : (
             <span className="text-sm text-neutral-muted">{strings.notSetYet}</span>
           )}

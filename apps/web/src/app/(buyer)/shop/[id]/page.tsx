@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { ArrowLeft, BadgeCheck, MapPin, ShieldCheck } from "lucide-react";
 import { LinkButton } from "@/components/Button";
-import { CraftTag } from "@/components/CraftTag";
 import { StateArt } from "@/components/StateArt";
 import { StatusPill } from "@/components/StatusPill";
 import { PieceBuyPanel } from "@/components/store/PieceBuyPanel";
@@ -13,7 +12,6 @@ import {
   getPublicCraft,
   getPublicMakerName,
   getPublicPhotoUrl,
-  threadForCraft,
 } from "@/lib/publicPiece";
 import { cn } from "@/lib/utils";
 
@@ -120,7 +118,6 @@ export default async function BuyerPiecePage({ params }: PageProps) {
         <div className="space-y-6">
           <header className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <CraftTag label={craft.toLowerCase()} thread={threadForCraft(craft)} />
               <StatusPill
                 status={product.truth_lock_passed ? "haan" : "waiting"}
                 label={product.truth_lock_passed ? "Verified handmade" : "Verification pending"}
@@ -131,7 +128,7 @@ export default async function BuyerPiecePage({ params }: PageProps) {
               <MapPin size={16} strokeWidth={1.75} aria-hidden="true" />
               <span>
                 <strong className="text-neutral-ink font-medium">{makerName}</strong>
-                {cluster ? ` · ${cluster}` : ""}
+                {cluster ? ` · ${cluster}` : ""} · {craft}
               </span>
             </p>
             <p className="text-2xl font-semibold text-neutral-ink tabular-nums">

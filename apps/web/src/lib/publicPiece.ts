@@ -1,21 +1,4 @@
-import type { ThreadName } from "@/components/CraftTag";
 import type { PublicMaker, PublicPiece } from "@/lib/api";
-
-const THREADS: readonly ThreadName[] = ["indigo", "lac", "rose", "turmeric", "neem"];
-
-export function threadForCraft(craft: string): ThreadName {
-  const lower = craft.toLowerCase();
-  if (lower.includes("ikat")) return "indigo";
-  if (lower.includes("kantha")) return "neem";
-  if (lower.includes("jamdani")) return "turmeric";
-  if (lower.includes("bandhani")) return "rose";
-  if (lower.includes("patola")) return "lac";
-  let sum = 0;
-  for (let i = 0; i < lower.length; i += 1) {
-    sum = (sum + lower.charCodeAt(i)) % THREADS.length;
-  }
-  return THREADS[sum] ?? "indigo";
-}
 
 export function getPublicMakerName(piece: PublicPiece, maker?: PublicMaker | null): string {
   const m = maker ?? piece.maker;

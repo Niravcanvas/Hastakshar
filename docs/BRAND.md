@@ -36,10 +36,10 @@ Built in OKLCH, exported as hex. Tokens in Figma collections **Neutral**, **Thre
 | Thread | tint | line | solid | ink (text on tint) | Used for |
 | --- | --- | --- | --- | --- | --- |
 | indigo | `#F3F5FE` | `#D5DCFF` | `#524CE3` | `#3E4292` | links, focus ring, first chart series |
-| lac | `#F8F3FF` | `#E5D6F9` | `#9554D2` | `#5E3685` | second series, craft tag |
-| rose | `#FEF2F7` | `#FAD1E1` | `#D24E91` | `#7E2754` | third series, craft tag |
-| turmeric | `#FAF5EA` | `#ECDDB9` | `#E8B616` | `#614900` | highlights, craft tag |
-| neem | `#EAF9F9` | `#B8E9E8` | `#009A9A` | `#005959` | fourth series, craft tag |
+| lac | `#F8F3FF` | `#E5D6F9` | `#9554D2` | `#5E3685` | second series |
+| rose | `#FEF2F7` | `#FAD1E1` | `#D24E91` | `#7E2754` | third series |
+| turmeric | `#FAF5EA` | `#ECDDB9` | `#E8B616` | `#614900` | highlights |
+| neem | `#EAF9F9` | `#B8E9E8` | `#009A9A` | `#005959` | fourth series |
 
 Ink on tint is 7.5–8.4:1 for every thread. Solid thread colour is for dots, marks, chart fills and 1 px lines, never body text.
 
@@ -48,7 +48,8 @@ Ink on tint is 7.5–8.4:1 for every thread. Solid thread colour is for dots, ma
 ### Rules
 
 1. One primary action per screen, always ink. Thread colours are never button fills.
-2. Thread colour appears as a dot, a 1 px line, a tint behind ink text, or a chart mark; never as a page, header or card background.
+2. Thread colour appears as a 1 px line, a chart mark or a status dot in data; never as a page, header or card background.
+   No tags or chips: craft names and other labels are plain text. Filters are text with an underline on the selected one.
 3. No more than two threads on screen at once, except charts (up to five series, in the order above).
 4. Haan, Na and Waiting always carry an icon and a word as well as colour. Haan is the ink button with a check; green and red appear on icons, text and result tints.
 5. Radius 4 px, borders 1 px, no shadows except a 1 px line on floating menus. Spacing in multiples of 4.

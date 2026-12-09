@@ -3,7 +3,6 @@ import Link from "next/link";
 import { BadgeCheck, CircleAlert, FileCheck, MapPin, Package, ShieldCheck } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { LinkButton } from "@/components/Button";
-import { CraftTag } from "@/components/CraftTag";
 import { StateArt } from "@/components/StateArt";
 import { StoryVoiceBox } from "@/components/store/StoryVoiceBox";
 import { ApiError, getPublicStory, type PublicStoryResponse } from "@/lib/api";
@@ -13,7 +12,6 @@ import {
   getPublicCraft,
   getPublicMakerName,
   getPublicPhotoUrl,
-  threadForCraft,
 } from "@/lib/publicPiece";
 import { cn } from "@/lib/utils";
 
@@ -147,12 +145,9 @@ export default async function StoryPage({ params }: PageProps) {
               makerName={makerName}
             />
 
-            <div className="flex flex-wrap items-center gap-2">
-              <CraftTag label={craft.toLowerCase()} thread={threadForCraft(craft)} />
-              {piece.craft_terms.slice(0, 2).map((term) => (
-                <CraftTag key={term} label={term} thread="neem" />
-              ))}
-            </div>
+            <p className="text-sm text-neutral-muted">
+              {[craft, ...piece.craft_terms.slice(0, 2)].join(" · ")}
+            </p>
 
             <section
               id="verified"

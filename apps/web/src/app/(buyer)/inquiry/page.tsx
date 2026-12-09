@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { CraftTag } from "@/components/CraftTag";
 import { StatusPill } from "@/components/StatusPill";
 import { InquiryForm } from "@/components/store/InquiryForm";
 import { listPublicPieces, type PublicPiece } from "@/lib/api";
@@ -40,7 +39,6 @@ export default async function InquiryPage({ searchParams }: InquiryPageProps) {
 
       <header className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <CraftTag label="Saudā · Bulk protection" thread="indigo" />
           <StatusPill status="waiting" label="Artisan approval required" />
         </div>
         <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">
