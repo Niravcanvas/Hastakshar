@@ -2,7 +2,7 @@
 
 How we get from today's skeleton to a real, working prototype. Anyone can pick up the next unchecked item. Status lives here: tick the box in the same change that finishes the work.
 
-Last updated: 2026-12-09. Deadline: **unknown** (open question), so milestones are ordered by dependency, not by date. Add dates here once the hackathon deadline is known.
+Last updated: 2026-12-10. Deadline: **unknown** (open question), so milestones are ordered by dependency, not by date. Add dates here once the hackathon deadline is known.
 
 ## Ground rules
 
@@ -52,11 +52,13 @@ Goal: speak, hear a reply, and approve or reject by voice or button, safely.
 
 ## M3 · The agents
 
-- [ ] **Darpan** (photos): quality check and retake prompts, attribute extraction into claims with evidence, Truth-Lock gate
-- [ ] **Kahani** (story): native-language story plus normalized English, craft terms preserved
-- [ ] **Mol** (price): cost inputs by voice, floor from code, market band from real comparables, suggestion proposal
-- [ ] **Bazaar** (listing): publish proposal, listing record, ONDC catalog payload (sandbox)
-- [ ] **Pehchaan** (provenance): sign on publish, QR card, public verify endpoint and key id
+The five agents are written and pass their tests with test doubles. None has run against live Groq, Sarvam or a real Postgres, so they stay `[~]`.
+
+- [~] **Darpan** (photos): quality check and retake prompts, attribute extraction into claims with evidence, Truth-Lock gate
+- [~] **Kahani** (story): native-language story plus normalized English, craft terms preserved
+- [~] **Mol** (price): cost inputs by voice, floor from code, market band from real comparables, suggestion proposal
+- [~] **Bazaar** (listing): publish proposal, listing record, ONDC catalog payload (sandbox)
+- [~] **Pehchaan** (provenance): sign on publish, QR payload (card not drawn yet), public verify endpoint and key id
 - [ ] **Comparables**: importer (CSV with source and date per row) and admin upload page; **H** collect real comparable listings for ikat, jamdani, kantha and bandhani
 - [ ] **Onboarding** by voice: language, name, village, craft, looms, wage assumption
 - Exit: D-11 steps 1 and 2 work with real speech in Hindi and Marathi.

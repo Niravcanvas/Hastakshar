@@ -1,6 +1,6 @@
 # Brand
 
-Five threads on a white cloth (decision D-14). Live tokens and samples: Figma **Design system** page (Brand, Icons, Components). This file is the written spec.
+Five threads on a white cloth (decision D-14). Live tokens and samples: Figma **Brand** page, Design system section. This file is the written spec.
 
 The pitch deck still uses an older look and must be re-skinned to this before judging.
 
@@ -65,7 +65,7 @@ Scale: display 40/48, H1 28, H2 20, body 16 (artisan screens 18 minimum), small 
 
 ## Icons
 
-Lucide (ISC licence), 24 px grid, stroke 1.75 (1.5 at 16 and 20 px), round caps and joins. SVG imports, tree-shaken; no icon font. Sizes 16 / 20 / 24 / 32. Ink for actions, muted for passive, status colour only on Haan (check), Na (x) and Waiting (clock, grey). Agents: Coordinator `route`, Kahani `book-open`, Darpan `aperture`, Mol `scale`, Bazaar `store`, Saudā `handshake`, Pehchaan `badge-check`. An icon never stands alone on artisan screens: it always has a word in the artisan's language and a spoken prompt. Full set (52) on the Figma Design system page.
+Lucide (ISC licence), 24 px grid, stroke 1.75 (1.5 at 16 and 20 px), round caps and joins. SVG imports, tree-shaken; no icon font. Sizes 16 / 20 / 24 / 32. Ink for actions, muted for passive, status colour only on Haan (check), Na (x) and Waiting (clock, grey). Agents: Coordinator `route`, Kahani `book-open`, Darpan `aperture`, Mol `scale`, Bazaar `store`, Saudā `handshake`, Pehchaan `badge-check`. An icon never stands alone on artisan screens: it always has a word in the artisan's language and a spoken prompt. Full set (52) on the Figma Brand page.
 
 ## Voice and tone
 
@@ -93,4 +93,4 @@ Lucide (ISC licence), 24 px grid, stroke 1.75 (1.5 at 16 and 20 px), round caps 
 - Real hands, real tools, natural light; the maker looks at the work. Colour comes from the material, never a filter.
 - Product pixels are never generated, retouched or recoloured. Stock photos are mood only: no names, places or claims, and never in a listing or story card.
 - Four layouts: full photo with a dark fade, split, framed, type only. Margin 8% of the short side; one headline, one action.
-- Kit: `brand/` (guidelines PDF, exports, photos) and Figma pages **Brand guidelines** and **Digital assets**.
+- Kit: `brand/` (guidelines PDF, exports, photos) and the Figma **Brand** page.

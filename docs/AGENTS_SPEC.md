@@ -111,15 +111,24 @@ Each agent class implements `async def handle(ctx, intent, utterance) -> AgentRe
 | **Darpan** photos | per photo: quality verdict (blur, distance, lighting; deterministic checks on image bytes first, LLM vision optional), retake prompt text, attribute extraction into claims with evidence | `truth_lock.check` | none |
 | **Kahani** story | native-language story from claims and the artisan's words, plus English; craft terms preserved; no claim without evidence | `truth_lock.check` | none |
 | **Mol** price | extract cost inputs from speech (asks for missing ones one at a time), compute floor, band from comparables, suggest | `pricing.*` | `price` |
-| **Bazaar** listing | listing record, ONDC catalog item (sandbox payload) | none | `publish` |
+| **Bazaar** listing | listing from the verified story and claims (no new product prose), ONDC catalog item (sandbox payload) | none | `publish` |
 | **Saudā** bulk | capacity audit and counter-offer | `capacity.*`, `pricing.min_unit_price` | `counter_offer`, `deadline` |
 | **Pehchaan** provenance | on publish, canonical record, sign, QR payload | `provenance.*` | none |
+
+Rules the agents enforce (tests in `tests/agents/`):
+
+- A claim from speech is kept only if the artisan's own words contain its value; a photo alone supports no claim. Known limit: this cannot detect negation ("this is not silk"), and words it does not know are dropped.
+- Mol asks for the story before proposing a price (Kahani is not allowed after approval).
+- Anything read aloud for approval (price, publish) must contain the exact amounts in digits and no other numbers (`agents/spoken.py`); two failed tries means no proposal.
+- No publish without a stored cost floor.
+
+`app/deps.py` registers Darpan, Kahani, Mol and Bazaar; Bazaar calls Pehchaan on publish.
 
 The LLM never produces a number that ends up in a proposal, floor, band or capacity: it extracts inputs (hours, rupees, counts) as strings, the agent validates them into `Decimal`, and code computes.
 
 ## 4. Prompts
 
-All prompts live in `app/agents/prompts/` as module constants with a header comment of the contract they implement. Replies always in the artisan's `locale`; never assume Hindi. Prompts instruct: ≤ 3 sentences, read-aloud friendly, numbers in words only when the language prefers it, never promise anything the proposal does not contain.
+All prompts live in `app/agents/prompts/` as module constants with a header comment of the contract they implement. Replies always in the artisan's `locale`; never assume Hindi. Prompts instruct: ≤ 3 sentences, read-aloud friendly, amounts written in digits (so they can be checked), never promise anything the proposal does not contain.
 
 ## 5. Observability
 

@@ -1,6 +1,6 @@
 # Brand kit
 
-Source of truth for the design: Figma `HS-Dev`, pages **Brand guidelines** and **Digital assets**. Written rules: `../docs/BRAND.md`. Digital only, no print or merchandise.
+Source of truth for the design: Figma `HS-Dev`, page **Brand** (sections Brand guidelines and Digital assets). Written rules: `../docs/BRAND.md`. Digital only, no print or merchandise.
 
 | Path | What |
 | --- | --- |

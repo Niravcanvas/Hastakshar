@@ -20,6 +20,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict
 
+from app.agents import bazaar, darpan, kahani, mol
 from app.agents.registry import AgentRegistry, default_registry
 from app.config import Settings
 from app.config import get_settings as config_get_settings
@@ -434,9 +435,17 @@ def get_tts(
     return SarvamTTS(settings, client=client)
 
 
-def get_agent_registry() -> AgentRegistry:
-    """Return the coordinator agent registry."""
-    return default_registry()
+def get_agent_registry(
+    settings: Annotated[Settings, Depends(get_settings)],
+    storage: Annotated[Storage, Depends(get_storage)],
+) -> AgentRegistry:
+    """Return the coordinator registry with the specialist agents wired in."""
+    registry = default_registry()
+    darpan.register(registry, storage=storage)
+    kahani.register(registry)
+    mol.register(registry)
+    bazaar.register(registry, storage=storage, settings=settings)
+    return registry
 
 
 def get_clock() -> Callable[[], datetime]:

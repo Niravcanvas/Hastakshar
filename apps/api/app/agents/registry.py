@@ -56,5 +56,5 @@ class AgentRegistry:
 
 
 def default_registry() -> AgentRegistry:
-    """Return the default coordinator registry (empty until M3 agents land)."""
+    """Return an empty registry; app.deps wires the specialist agents into it."""
     return AgentRegistry()

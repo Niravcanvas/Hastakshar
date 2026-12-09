@@ -83,7 +83,7 @@ New repository, single initial commit, restructured as `apps/web`, `apps/api`, `
 
 ## D-14 · Brand: five threads on white — Accepted (owner, 2026-12-09)
 
-White canvas, warm greys, ink text; five thread colours (indigo, lac, rose, turmeric, neem) used only for identity (mark, tags, charts); green and red reserved for Haan and Na. Google Sans Flex for Latin (Inter fallback), Noto Sans for Indic scripts. Icons: Lucide, 1.75 stroke, always with a word. Working docs and Figma working pages (research, architecture, flows, components) are monochrome Inter. Spec: `docs/BRAND.md`; Figma Design system page.
+White canvas, warm greys, ink text; five thread colours (indigo, lac, rose, turmeric, neem) used only for identity (mark, tags, charts); green and red reserved for Haan and Na. Google Sans Flex for Latin (Inter fallback), Noto Sans for Indic scripts. Icons: Lucide, 1.75 stroke, always with a word. Working docs and Figma working pages (research, architecture, flows, components) are monochrome Inter. Spec: `docs/BRAND.md`; Figma Brand page.
 
 **Why:** the owner wants a minimal, premium, engineering-friendly look. Research (Google, Figma, Radix colour scale, OKLCH) shows that look comes from neutral dominance with one job per colour. Revisit only if judges or users find the product too plain.
 
