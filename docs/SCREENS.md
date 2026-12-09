@@ -16,7 +16,7 @@ Names, prices and rows on the frames are sample content. Pages read real data an
 
 | Frame | Id | Route | API | States | Backend |
 | --- | --- | --- | --- | --- | --- |
-| W1 Landing | `63:451`, `63:606` | `/` | none | static | none needed |
+| W1 Landing | `74:3398`, `74:3595` | `/` | none | static | none needed |
 | B3, B2 Shop | `4:901`, `4:896` | `/shop` | `GET /public/pieces` | loading, results, filtered to nothing, unavailable | built |
 | W2 Shop empty | `64:1238`, `64:1285` | `/shop` | same | nothing published | built |
 | W3 Product | `64:569`, `64:669` | `/shop/[id]` | `GET /public/pieces/{id}` | loading, 404 | built, no public photo URL (gap 1) |
@@ -104,7 +104,7 @@ Every new endpoint goes into `API.md` first. Lists show masked phones and no tra
 
 | Frame | Id | Route | Backend |
 | --- | --- | --- | --- |
-| W1 v2 Landing | `74:3398` | `/` | static; replaces the first landing frames |
+| W1 v2 Landing | `74:3398` | `/` | static |
 | W1m v2 Landing | `74:3595` | `/` | static |
 | W11 Our story | `74:3814` | `/about` | static |
 | W12 Journal | `74:3890` | `/journal` | static content |
