@@ -1,31 +1,107 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Check, CircleAlert, Handshake } from "lucide-react";
 import { Button } from "@/components/Button";
 import { HaanNaButtons } from "@/components/HaanNaButtons";
-import { DemoDataPill } from "@/components/artisan/DemoDataPill";
-import { formatRupees } from "@/lib/format";
+import { useArtisanSession } from "@/components/artisan/ArtisanSessionContext";
+import {
+  advanceOrder,
+  ApiError,
+  createIdempotencyKey,
+  getPendingProposal,
+  listInquiries,
+  listOrders,
+  postButtonDecision,
+  type Inquiry,
+  type Order,
+  type Proposal,
+} from "@/lib/api";
+import { formatOptionalRupees } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type SalesTabKey = "orders" | "inquiries";
 
-export interface SalesScreenProps {
-  onAcceptOrder?: () => void;
-  onHaan?: () => void;
-  onNa?: () => void;
+type LoadState<T> =
+  | { status: "loading" }
+  | { status: "unavailable" }
+  | { status: "error"; message: string }
+  | { status: "ready"; items: T[] };
+
+function stepIndexForOrder(status: string): number {
+  switch (status) {
+    case "ACCEPTED":
+      return 1;
+    case "DISPATCHED":
+      return 2;
+    case "DELIVERED":
+      return 3;
+    default:
+      return 0;
+  }
 }
 
-const ORDER_STEPS = [
-  { label: "स्वीकार", done: true },
-  { label: "भेजें", done: false },
-  { label: "पहुँचा", done: false },
-] as const;
-
-export function SalesScreen({ onAcceptOrder, onHaan, onNa }: SalesScreenProps) {
+export function SalesScreen() {
+  const { artisan, strings, htmlLang } = useArtisanSession();
   const [activeTab, setActiveTab] = useState<SalesTabKey>("orders");
+  const [ordersState, setOrdersState] = useState<LoadState<Order>>({ status: "loading" });
+  const [inquiriesState, setInquiriesState] = useState<LoadState<Inquiry>>({ status: "loading" });
+  const [pendingProposal, setPendingProposal] = useState<Proposal | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
   const ordersTabRef = useRef<HTMLButtonElement>(null);
   const inquiriesTabRef = useRef<HTMLButtonElement>(null);
+
+  const fetchSales = useCallback(async () => {
+    const [ordersRes, inquiriesRes, pendingRes] = await Promise.allSettled([
+      listOrders(),
+      listInquiries(),
+      getPendingProposal().catch(() => null),
+    ]);
+
+    if (ordersRes.status === "fulfilled") {
+      setOrdersState({ status: "ready", items: ordersRes.value.items });
+    } else if (ordersRes.reason instanceof ApiError && ordersRes.reason.isUnavailable) {
+      setOrdersState({ status: "unavailable" });
+    } else if (ordersRes.reason instanceof ApiError) {
+      setOrdersState({ status: "error", message: ordersRes.reason.message });
+    } else {
+      setOrdersState({ status: "error", message: strings.errorGeneric });
+    }
+
+    if (inquiriesRes.status === "fulfilled") {
+      setInquiriesState({ status: "ready", items: inquiriesRes.value.items });
+    } else if (inquiriesRes.reason instanceof ApiError && inquiriesRes.reason.isUnavailable) {
+      setInquiriesState({ status: "unavailable" });
+    } else if (inquiriesRes.reason instanceof ApiError) {
+      setInquiriesState({ status: "error", message: inquiriesRes.reason.message });
+    } else {
+      setInquiriesState({ status: "error", message: strings.errorGeneric });
+    }
+
+    if (pendingRes.status === "fulfilled") {
+      setPendingProposal(pendingRes.value);
+    }
+  }, [strings.errorGeneric]);
+
+  const loadSales = useCallback(async () => {
+    setOrdersState({ status: "loading" });
+    setInquiriesState({ status: "loading" });
+    setActionError(null);
+    await fetchSales();
+  }, [fetchSales]);
+
+  useEffect(() => {
+    if (!artisan) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void fetchSales();
+    });
+    return () => {
+      active = false;
+    };
+  }, [artisan, fetchSales]);
 
   function selectAndFocusTab(tab: SalesTabKey) {
     setActiveTab(tab);
@@ -49,24 +125,60 @@ export function SalesScreen({ onAcceptOrder, onHaan, onNa }: SalesScreenProps) {
     }
   }
 
+  async function handleAdvanceOrder(
+    orderId: string,
+    to: "ACCEPTED" | "DISPATCHED" | "DELIVERED"
+  ) {
+    setActionError(null);
+    setBusyId(orderId);
+    try {
+      await advanceOrder(orderId, to, createIdempotencyKey());
+      await loadSales();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setActionError(err.isUnavailable ? strings.notAvailableYet : err.message);
+      } else {
+        setActionError(strings.errorGeneric);
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleProposalDecision(proposalId: string, decision: "HAAN" | "NA") {
+    setActionError(null);
+    setBusyId(proposalId);
+    try {
+      await postButtonDecision({
+        proposalId,
+        decision,
+        idempotencyKey: createIdempotencyKey(),
+      });
+      await loadSales();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setActionError(err.isUnavailable ? strings.notAvailableYet : err.message);
+      } else {
+        setActionError(strings.errorGeneric);
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const inquiryCount = inquiriesState.status === "ready" ? inquiriesState.items.length : 0;
+
   return (
-    <div className="space-y-5">
+    <div lang={htmlLang} className="space-y-5">
       <header className="space-y-1">
-        <div className="flex items-center gap-2">
-          <span className="text-[13px] font-medium text-neutral-muted">Sales</span>
-          <DemoDataPill />
-        </div>
-        <h1
-          lang="hi"
-          className="text-[28px] font-semibold text-neutral-ink leading-tight"
-        >
-          बिक्री
+        <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">
+          {strings.salesTitle}
         </h1>
       </header>
 
       <div
         role="tablist"
-        aria-label="बिक्री अनुभाग"
+        aria-label={strings.salesTitle}
         className="flex items-stretch border-b border-neutral-line gap-6"
       >
         <button
@@ -85,7 +197,7 @@ export function SalesScreen({ onAcceptOrder, onHaan, onNa }: SalesScreenProps) {
               : "text-neutral-muted hover:text-neutral-ink"
           )}
         >
-          <span lang="hi">ऑर्डर</span>
+          <span>{strings.tabOrders}</span>
         </button>
 
         <button
@@ -104,100 +216,189 @@ export function SalesScreen({ onAcceptOrder, onHaan, onNa }: SalesScreenProps) {
               : "text-neutral-muted hover:text-neutral-ink"
           )}
         >
-          <span lang="hi">थोक पूछताछ</span>
-          <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-neutral-ink text-neutral-canvas text-xs font-semibold tabular-nums">
-            1
-          </span>
+          <span>{strings.tabInquiries}</span>
+          {inquiryCount > 0 ? (
+            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-neutral-ink text-neutral-canvas text-xs font-semibold tabular-nums">
+              {inquiryCount}
+            </span>
+          ) : null}
         </button>
       </div>
 
-      <div
-        role="tabpanel"
-        aria-labelledby="sales-tab-orders"
-        hidden={activeTab !== "orders"}
-      >
-        <section
-          aria-label="Order"
-          className="border border-neutral-line rounded bg-neutral-canvas p-4 space-y-4"
+      {actionError ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2 p-3 rounded border border-status-na/30 bg-status-na-tint text-status-na text-sm font-medium"
         >
-          <div className="flex items-baseline justify-between gap-3">
-            <h2
-              lang="hi"
-              className="text-xl font-semibold text-neutral-ink leading-snug"
-            >
-              इकत दुपट्टा
-            </h2>
-            <span className="text-xl font-semibold text-neutral-ink tabular-nums shrink-0">
-              {formatRupees(2600)}
-            </span>
+          <CircleAlert size={18} strokeWidth={1.75} className="shrink-0 mt-0.5" aria-hidden="true" />
+          <span>{actionError}</span>
+        </div>
+      ) : null}
+
+      <div role="tabpanel" aria-labelledby="sales-tab-orders" hidden={activeTab !== "orders"}>
+        {ordersState.status === "loading" ? (
+          <div className="py-10 text-center text-base text-neutral-muted" role="status">
+            {strings.loading}
           </div>
-
-          <p lang="hi" className="text-lg text-neutral-body">
-            ख़रीदार: मीरा, पुणे · UPI (टेस्ट)
-          </p>
-
-          <div className="border-t border-neutral-line pt-4">
-            <ol aria-label="ऑर्डर के चरण" className="grid grid-cols-3 gap-2">
-              {ORDER_STEPS.map((step, index) => (
-                <li
-                  key={step.label}
-                  className="flex flex-col items-center text-center gap-1.5"
-                >
-                  <div className="flex items-center w-full">
-                    <div
-                      className={cn(
-                        "h-px flex-1",
-                        index === 0 ? "bg-transparent" : "bg-neutral-line"
-                      )}
-                      aria-hidden="true"
-                    />
-                    <span
-                      className={cn(
-                        "w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0",
-                        step.done
-                          ? "bg-neutral-ink text-neutral-canvas"
-                          : "border border-neutral-line-strong bg-neutral-canvas"
-                      )}
-                      aria-hidden="true"
-                    >
-                      {step.done ? <Check size={14} strokeWidth={2.25} /> : null}
-                    </span>
-                    <div
-                      className={cn(
-                        "h-px flex-1",
-                        index === ORDER_STEPS.length - 1
-                          ? "bg-transparent"
-                          : "bg-neutral-line"
-                      )}
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <span
-                    lang="hi"
-                    className={cn(
-                      "text-sm",
-                      step.done
-                        ? "font-medium text-neutral-ink"
-                        : "text-neutral-muted"
-                    )}
-                  >
-                    {step.label}
-                    {step.done ? (
-                      <span className="visually-hidden"> (completed)</span>
-                    ) : null}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </div>
-
-          <div className="pt-1 border-t border-neutral-line">
-            <Button variant="primary" fullWidth onClick={onAcceptOrder} className="mt-3">
-              <Check size={20} strokeWidth={1.75} aria-hidden="true" />
-              <span lang="hi">ऑर्डर स्वीकार करें</span>
+        ) : ordersState.status === "unavailable" ? (
+          <div className="border border-neutral-line rounded bg-neutral-surface p-5 space-y-3">
+            <p className="text-base font-medium text-neutral-ink">{strings.ordersUnavailable}</p>
+            <Button variant="secondary" onClick={() => void loadSales()}>
+              {strings.retry}
             </Button>
           </div>
-        </section>
+        ) : ordersState.status === "error" ? (
+          <div className="border border-status-na/30 rounded bg-status-na-tint p-5 space-y-3 text-status-na">
+            <p className="text-base font-medium">{ordersState.message}</p>
+            <Button variant="secondary" onClick={() => void loadSales()}>
+              {strings.retry}
+            </Button>
+          </div>
+        ) : ordersState.items.length === 0 ? (
+          <div className="border border-neutral-line rounded bg-neutral-surface p-5">
+            <p className="text-base text-neutral-ink">{strings.ordersEmpty}</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {ordersState.items.map((order) => {
+              const stepCount = stepIndexForOrder(order.status);
+              const steps = [
+                { label: strings.stepAccepted, done: stepCount >= 1 },
+                { label: strings.stepDispatched, done: stepCount >= 2 },
+                { label: strings.stepDelivered, done: stepCount >= 3 },
+              ];
+              const matchingAcceptProposal =
+                order.status === "PENDING" &&
+                pendingProposal?.kind === "order_accept" &&
+                (pendingProposal.piece_id === order.piece_id ||
+                  pendingProposal.payload.order_id === order.id)
+                  ? pendingProposal
+                  : null;
+
+              return (
+                <section
+                  key={order.id}
+                  aria-label={order.piece_title ?? order.id}
+                  className="border border-neutral-line rounded bg-neutral-canvas p-4 space-y-4"
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h2 className="text-xl font-semibold text-neutral-ink leading-snug">
+                      {order.piece_title ?? order.piece_id}
+                    </h2>
+                    <span className="text-xl font-semibold text-neutral-ink tabular-nums shrink-0">
+                      {formatOptionalRupees(order.amount_inr)}
+                    </span>
+                  </div>
+
+                  <p className="text-base text-neutral-body">
+                    {strings.buyerLabel}: {order.buyer} · {order.channel}
+                  </p>
+
+                  <div className="border-t border-neutral-line pt-4">
+                    <ol className="grid grid-cols-3 gap-2">
+                      {steps.map((step, index) => (
+                        <li
+                          key={step.label}
+                          className="flex flex-col items-center text-center gap-1.5"
+                        >
+                          <div className="flex items-center w-full">
+                            <div
+                              className={cn(
+                                "h-px flex-1",
+                                index === 0 ? "bg-transparent" : "bg-neutral-line"
+                              )}
+                              aria-hidden="true"
+                            />
+                            <span
+                              className={cn(
+                                "w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0",
+                                step.done
+                                  ? "bg-neutral-ink text-neutral-canvas"
+                                  : "border border-neutral-line-strong bg-neutral-canvas"
+                              )}
+                              aria-hidden="true"
+                            >
+                              {step.done ? <Check size={14} strokeWidth={2.25} /> : null}
+                            </span>
+                            <div
+                              className={cn(
+                                "h-px flex-1",
+                                index === steps.length - 1 ? "bg-transparent" : "bg-neutral-line"
+                              )}
+                              aria-hidden="true"
+                            />
+                          </div>
+                          <span
+                            className={cn(
+                              "text-sm",
+                              step.done
+                                ? "font-medium text-neutral-ink"
+                                : "text-neutral-muted"
+                            )}
+                          >
+                            {step.label}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+
+                  {matchingAcceptProposal ? (
+                    <div className="pt-2 border-t border-neutral-line space-y-2">
+                      <p className="text-sm text-neutral-body">{matchingAcceptProposal.spoken_summary}</p>
+                      <HaanNaButtons
+                        lang={htmlLang}
+                        disabled={busyId === matchingAcceptProposal.id}
+                        onHaan={() =>
+                          void handleProposalDecision(matchingAcceptProposal.id, "HAAN")
+                        }
+                        onNa={() => void handleProposalDecision(matchingAcceptProposal.id, "NA")}
+                        labels={{ haan: strings.haan, na: strings.na }}
+                      />
+                    </div>
+                  ) : order.status === "PENDING" ? (
+                    <div className="pt-1 border-t border-neutral-line">
+                      <Button
+                        variant="primary"
+                        fullWidth
+                        disabled={busyId === order.id}
+                        onClick={() => void handleAdvanceOrder(order.id, "ACCEPTED")}
+                        className="mt-3"
+                      >
+                        <Check size={20} strokeWidth={1.75} aria-hidden="true" />
+                        <span>{strings.acceptOrder}</span>
+                      </Button>
+                    </div>
+                  ) : order.status === "ACCEPTED" ? (
+                    <div className="pt-1 border-t border-neutral-line">
+                      <Button
+                        variant="primary"
+                        fullWidth
+                        disabled={busyId === order.id}
+                        onClick={() => void handleAdvanceOrder(order.id, "DISPATCHED")}
+                        className="mt-3"
+                      >
+                        <span>{strings.markDispatched}</span>
+                      </Button>
+                    </div>
+                  ) : order.status === "DISPATCHED" ? (
+                    <div className="pt-1 border-t border-neutral-line">
+                      <Button
+                        variant="primary"
+                        fullWidth
+                        disabled={busyId === order.id}
+                        onClick={() => void handleAdvanceOrder(order.id, "DELIVERED")}
+                        className="mt-3"
+                      >
+                        <span>{strings.markDelivered}</span>
+                      </Button>
+                    </div>
+                  ) : null}
+                </section>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <div
@@ -205,59 +406,91 @@ export function SalesScreen({ onAcceptOrder, onHaan, onNa }: SalesScreenProps) {
         aria-labelledby="sales-tab-inquiries"
         hidden={activeTab !== "inquiries"}
       >
-        <section
-          aria-label="Bulk inquiry"
-          className="border border-neutral-line rounded bg-neutral-canvas p-4 space-y-4"
-        >
-          <div className="inline-flex items-center gap-2 text-sm font-medium text-neutral-muted">
-            <Handshake size={18} strokeWidth={1.75} aria-hidden="true" />
-            <span>
-              Saudā · <span lang="hi">थोक पूछताछ</span>
-            </span>
+        {inquiriesState.status === "loading" ? (
+          <div className="py-10 text-center text-base text-neutral-muted" role="status">
+            {strings.loading}
           </div>
-
-          <h2
-            lang="hi"
-            className="text-lg font-medium text-neutral-ink leading-snug"
-          >
-            बुटीक: 40 दुपट्टे, 15 दिन में, ₹1,200 प्रति
-          </h2>
-
-          <div className="flex items-start gap-2.5 p-3 rounded border border-neutral-line bg-neutral-canvas text-lg text-neutral-body">
-            <CircleAlert
-              size={20}
-              strokeWidth={1.75}
-              className="shrink-0 mt-0.5 text-neutral-ink"
-              aria-hidden="true"
-            />
-            <p lang="hi">
-              आपकी क्षमता: 15 दिन में 8 टुकड़े। ₹1,200 आपकी सीमा (₹1,450 × 1.15) से
-              कम है।
-            </p>
+        ) : inquiriesState.status === "unavailable" ? (
+          <div className="border border-neutral-line rounded bg-neutral-surface p-5 space-y-3">
+            <p className="text-base font-medium text-neutral-ink">{strings.inquiriesUnavailable}</p>
+            <Button variant="secondary" onClick={() => void loadSales()}>
+              {strings.retry}
+            </Button>
           </div>
-
-          <div className="p-4 rounded border border-neutral-line bg-neutral-surface">
-            <p
-              lang="hi"
-              className="text-lg font-medium text-neutral-ink tabular-nums"
-            >
-              जवाबी प्रस्ताव · 12 टुकड़े · 20 दिन · ₹1,650
-            </p>
+        ) : inquiriesState.status === "error" ? (
+          <div className="border border-status-na/30 rounded bg-status-na-tint p-5 space-y-3 text-status-na">
+            <p className="text-base font-medium">{inquiriesState.message}</p>
+            <Button variant="secondary" onClick={() => void loadSales()}>
+              {strings.retry}
+            </Button>
           </div>
+        ) : inquiriesState.items.length === 0 ? (
+          <div className="border border-neutral-line rounded bg-neutral-surface p-5">
+            <p className="text-base text-neutral-ink">{strings.inquiriesEmpty}</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {inquiriesState.items.map((inquiry) => {
+              const matchingProposal =
+                pendingProposal?.inquiry_id === inquiry.id ? pendingProposal : null;
+              const auditSummary =
+                typeof inquiry.capacity_audit.summary === "string"
+                  ? inquiry.capacity_audit.summary
+                  : null;
 
-          <HaanNaButtons
-            lang="hi"
-            onHaan={onHaan}
-            onNa={onNa}
-            labels={{
-              haan: "हाँ",
-              haanSub: "haan",
-              na: "ना",
-              naSub: "na",
-            }}
-            className="[&>button]:min-h-[56px]"
-          />
-        </section>
+              return (
+                <section
+                  key={inquiry.id}
+                  aria-label={inquiry.buyer}
+                  className="border border-neutral-line rounded bg-neutral-canvas p-4 space-y-4"
+                >
+                  <div className="flex items-center justify-between gap-2 text-sm font-medium text-neutral-muted">
+                    <span className="inline-flex items-center gap-2">
+                      <Handshake size={18} strokeWidth={1.75} aria-hidden="true" />
+                      <span>{strings.saudaLabel}</span>
+                    </span>
+                    <span>{inquiry.status}</span>
+                  </div>
+
+                  <h2 className="text-lg font-medium text-neutral-ink leading-snug tabular-nums">
+                    {inquiry.buyer}: {inquiry.qty} · {formatOptionalRupees(inquiry.offered_price_inr)} ·{" "}
+                    {inquiry.requested_days} {strings.deadlineLabel}
+                  </h2>
+
+                  {auditSummary ? (
+                    <div className="flex items-start gap-2.5 p-3 rounded border border-neutral-line bg-neutral-canvas text-base text-neutral-body">
+                      <CircleAlert
+                        size={18}
+                        strokeWidth={1.75}
+                        className="shrink-0 mt-0.5 text-neutral-ink"
+                        aria-hidden="true"
+                      />
+                      <p>{auditSummary}</p>
+                    </div>
+                  ) : null}
+
+                  {matchingProposal ? (
+                    <div className="space-y-3">
+                      <div className="p-4 rounded border border-neutral-line bg-neutral-surface">
+                        <p className="text-base font-medium text-neutral-ink">
+                          {matchingProposal.spoken_summary}
+                        </p>
+                      </div>
+                      <HaanNaButtons
+                        lang={htmlLang}
+                        disabled={busyId === matchingProposal.id}
+                        onHaan={() => void handleProposalDecision(matchingProposal.id, "HAAN")}
+                        onNa={() => void handleProposalDecision(matchingProposal.id, "NA")}
+                        labels={{ haan: strings.haan, na: strings.na }}
+                        className="[&>button]:min-h-[56px]"
+                      />
+                    </div>
+                  ) : null}
+                </section>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

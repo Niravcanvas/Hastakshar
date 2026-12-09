@@ -1,11 +1,69 @@
-from fastapi import FastAPI
+from typing import Any
+
+from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.routes import ALL_ROUTERS
+
+_STATUS_ERROR_CODES: dict[int, str] = {
+    400: "bad_request",
+    401: "unauthenticated",
+    403: "forbidden",
+    404: "not_found",
+    405: "method_not_allowed",
+    409: "conflict",
+    422: "validation_error",
+    429: "rate_limited",
+    501: "not_implemented",
+    503: "upstream_unavailable",
+}
 
 
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
     application = FastAPI(title="Hastakshar API", version="0.1.0")
+
+    @application.exception_handler(StarletteHTTPException)
+    async def http_exception_handler(
+        _request: Request,
+        exc: StarletteHTTPException,
+    ) -> JSONResponse:
+        if isinstance(exc.detail, dict) and "code" in exc.detail:
+            code = str(exc.detail["code"])
+            message = str(exc.detail.get("message") or code)
+            details = exc.detail.get("details")
+        else:
+            code = _STATUS_ERROR_CODES.get(exc.status_code, f"http_{exc.status_code}")
+            message = str(exc.detail) if exc.detail else code
+            details = None
+
+        error_body: dict[str, Any] = {"code": code, "message": message}
+        if details is not None:
+            error_body["details"] = jsonable_encoder(details)
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": error_body},
+            headers=getattr(exc, "headers", None),
+        )
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        _request: Request,
+        exc: RequestValidationError,
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={
+                "error": {
+                    "code": "validation_error",
+                    "message": "Request validation failed",
+                    "details": {"errors": jsonable_encoder(exc.errors())},
+                }
+            },
+        )
 
     for router in ALL_ROUTERS:
         application.include_router(router)

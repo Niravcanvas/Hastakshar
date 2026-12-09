@@ -1,10 +1,10 @@
 "use client";
 
 import { createContext, useContext, useState, type ReactNode } from "react";
-import type { DemoProduct } from "./demoCatalog";
+import type { PublicPiece } from "@/lib/api";
 
 export interface BagLineItem {
-  product: DemoProduct;
+  product: PublicPiece;
   quantity: number;
 }
 
@@ -12,7 +12,7 @@ interface StoreContextValue {
   searchQuery: string;
   setSearchQuery: (value: string) => void;
   bagItems: BagLineItem[];
-  addToBag: (product: DemoProduct) => void;
+  addToBag: (product: PublicPiece) => void;
   removeFromBag: (productId: string) => void;
   clearBag: () => void;
 }
@@ -23,7 +23,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [bagItems, setBagItems] = useState<BagLineItem[]>([]);
 
-  const addToBag = (product: DemoProduct) => {
+  const addToBag = (product: PublicPiece) => {
     setBagItems((prev) => {
       const existing = prev.find((item) => item.product.id === product.id);
       if (existing) {

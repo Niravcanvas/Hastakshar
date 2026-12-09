@@ -3,10 +3,12 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Search, ShoppingBag, Trash2, X } from "lucide-react";
+import { CircleAlert, Search, ShoppingBag, Trash2, X } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { Button, LinkButton } from "@/components/Button";
-import { formatRupees } from "@/lib/format";
+import { ApiError, createIdempotencyKey, createPublicCheckout } from "@/lib/api";
+import { formatOptionalRupees, formatRupees, parseRupeeNumber } from "@/lib/format";
+import { getPublicMakerName } from "@/lib/publicPiece";
 import { cn } from "@/lib/utils";
 import { useStore } from "./StoreContext";
 
@@ -22,15 +24,26 @@ export function StoreHeader() {
   const { searchQuery, setSearchQuery, bagItems, removeFromBag, clearBag } = useStore();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [bagOpen, setBagOpen] = useState(false);
-  const [testCheckoutDone, setTestCheckoutDone] = useState(false);
+  const [buyerName, setBuyerName] = useState("");
+  const [buyerContact, setBuyerContact] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [checkoutReceipt, setCheckoutReceipt] = useState<{
+    orders: { orderId: string; amountInr: string; testMode: boolean }[];
+  } | null>(null);
+
   const bagDialogRef = useRef<HTMLDialogElement>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
 
   const totalCount = bagItems.reduce((sum, item) => sum + item.quantity, 0);
-  const totalInr = bagItems.reduce((sum, item) => sum + item.product.priceInr * item.quantity, 0);
+  const totalInr = bagItems.reduce(
+    (sum, item) => sum + (parseRupeeNumber(item.product.price_inr) ?? 0) * item.quantity,
+    0
+  );
 
   const openBag = () => {
-    setTestCheckoutDone(false);
+    setCheckoutReceipt(null);
+    setCheckoutError(null);
     bagDialogRef.current?.showModal();
     setBagOpen(true);
   };
@@ -38,10 +51,6 @@ export function StoreHeader() {
   const closeBag = () => {
     bagDialogRef.current?.close();
     setBagOpen(false);
-  };
-
-  const handleSearchChange = (value: string) => {
-    setSearchQuery(value);
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -59,6 +68,49 @@ export function StoreHeader() {
       }
       return next;
     });
+  };
+
+  const handleBagCheckout = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (submitting || bagItems.length === 0) return;
+
+    const name = buyerName.trim();
+    const contact = buyerContact.trim();
+    if (!name || !contact) {
+      setCheckoutError("Enter your name and phone or email.");
+      return;
+    }
+
+    setSubmitting(true);
+    setCheckoutError(null);
+    try {
+      const orders: { orderId: string; amountInr: string; testMode: boolean }[] = [];
+      for (const item of bagItems) {
+        const res = await createPublicCheckout(
+          {
+            piece_id: item.product.id,
+            buyer_name: name,
+            buyer_contact: contact,
+          },
+          createIdempotencyKey()
+        );
+        orders.push({
+          orderId: res.razorpay_order_id,
+          amountInr: res.amount_inr,
+          testMode: res.test_mode,
+        });
+      }
+      clearBag();
+      setCheckoutReceipt({ orders });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setCheckoutError(err.isUnavailable ? "Checkout is not available yet." : err.message);
+      } else {
+        setCheckoutError("Could not start checkout.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -97,7 +149,6 @@ export function StoreHeader() {
           </nav>
         </div>
 
-        {/* Mobile (< 1024px): wordmark + search icon */}
         <div className="flex items-center gap-1 lg:hidden">
           <button
             type="button"
@@ -115,7 +166,6 @@ export function StoreHeader() {
           </button>
         </div>
 
-        {/* Desktop (>= 1024px): search box + bag icon */}
         <div className="hidden lg:flex items-center gap-3">
           <search>
             <form onSubmit={handleSearchSubmit} className="relative flex items-center">
@@ -133,7 +183,7 @@ export function StoreHeader() {
                 name="q"
                 type="search"
                 value={searchQuery}
-                onChange={(e) => handleSearchChange(e.target.value)}
+                onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search crafts, makers..."
                 autoCorrect="off"
                 autoCapitalize="none"
@@ -148,7 +198,7 @@ export function StoreHeader() {
             onClick={openBag}
             aria-expanded={bagOpen}
             aria-controls="store-bag-dialog"
-            aria-label={`Test shopping bag, ${totalCount} ${totalCount === 1 ? "item" : "items"}`}
+            aria-label={`Shopping bag, ${totalCount} ${totalCount === 1 ? "item" : "items"}`}
             className="relative inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] px-2.5 rounded border border-neutral-line bg-neutral-canvas text-neutral-ink hover:border-neutral-line-strong"
           >
             <ShoppingBag size={20} strokeWidth={1.75} aria-hidden="true" />
@@ -159,7 +209,6 @@ export function StoreHeader() {
         </div>
       </div>
 
-      {/* Expandable mobile search bar */}
       {mobileSearchOpen && (
         <div id="mobile-store-search" className="lg:hidden border-t border-neutral-line bg-neutral-canvas px-4 py-3">
           <search>
@@ -173,7 +222,7 @@ export function StoreHeader() {
                 name="q"
                 type="search"
                 value={searchQuery}
-                onChange={(e) => handleSearchChange(e.target.value)}
+                onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search crafts, makers..."
                 autoCorrect="off"
                 autoCapitalize="none"
@@ -183,7 +232,7 @@ export function StoreHeader() {
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => handleSearchChange("")}
+                  onClick={() => setSearchQuery("")}
                   className="min-h-[44px] px-3 rounded border border-neutral-line-strong text-sm font-medium text-neutral-ink"
                 >
                   Clear
@@ -194,7 +243,6 @@ export function StoreHeader() {
         </div>
       )}
 
-      {/* TEST MODE Bag dialog */}
       <dialog
         ref={bagDialogRef}
         id="store-bag-dialog"
@@ -212,7 +260,7 @@ export function StoreHeader() {
                 Your bag
               </h2>
               <p className="text-[13px] text-neutral-muted">
-                TEST MODE · demo checkout only, no real payment charged
+                Test mode checkout · no live charge
               </p>
             </div>
             <button
@@ -225,35 +273,44 @@ export function StoreHeader() {
             </button>
           </div>
 
-          {testCheckoutDone ? (
+          {checkoutReceipt ? (
             <div className="rounded border border-status-haan/30 bg-status-haan-tint p-4 space-y-2 text-sm text-neutral-ink">
-              <p className="font-semibold text-status-haan">TEST MODE order recorded</p>
-              <p>
-                This is a static demo confirmation. No payment or ONDC order was submitted.
+              <p className="font-semibold text-status-haan">
+                Order created {checkoutReceipt.orders.some((o) => o.testMode) ? "(Test mode)" : ""}
               </p>
+              <ul className="space-y-1 font-mono text-xs">
+                {checkoutReceipt.orders.map((ord) => (
+                  <li key={ord.orderId}>
+                    {ord.orderId} · {formatOptionalRupees(ord.amountInr)}
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : bagItems.length === 0 ? (
             <div className="py-4 space-y-3 text-sm text-neutral-muted">
-              <p>Your test bag is empty. Open any piece to add it in TEST MODE.</p>
-              <LinkButton href="/shop/ikat-dupatta" variant="secondary" onClick={closeBag}>
-                Open Ikat dupatta
+              <p>Your bag is empty.</p>
+              <LinkButton href="/shop" variant="secondary" onClick={closeBag}>
+                Browse pieces
               </LinkButton>
             </div>
           ) : (
-            <>
+            <form onSubmit={(e) => void handleBagCheckout(e)} className="space-y-4">
               <ul className="divide-y divide-neutral-line">
                 {bagItems.map(({ product, quantity }) => (
                   <li key={product.id} className="py-3 flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="font-medium text-neutral-ink truncate">{product.title}</div>
+                      <div className="font-medium text-neutral-ink truncate">
+                        {product.title ?? product.id}
+                      </div>
                       <div className="text-[13px] text-neutral-muted tabular-nums">
-                        {product.makerName} · {quantity} × {formatRupees(product.priceInr)}
+                        {getPublicMakerName(product)} · {quantity} ×{" "}
+                        {formatOptionalRupees(product.price_inr)}
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => removeFromBag(product.id)}
-                      aria-label={`Remove ${product.title}`}
+                      aria-label={`Remove ${product.title ?? product.id}`}
                       className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded border border-neutral-line text-neutral-muted hover:text-neutral-ink"
                     >
                       <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -262,22 +319,56 @@ export function StoreHeader() {
                 ))}
               </ul>
 
+              <div className="space-y-2.5 border-t border-neutral-line pt-3">
+                <div className="space-y-1">
+                  <label htmlFor="bag-buyer-name" className="block text-xs font-medium text-neutral-ink">
+                    Your name
+                  </label>
+                  <input
+                    id="bag-buyer-name"
+                    type="text"
+                    required
+                    value={buyerName}
+                    onChange={(e) => setBuyerName(e.target.value)}
+                    autoComplete="name"
+                    className="w-full min-h-[44px] px-3 rounded border border-neutral-line-strong text-sm text-neutral-ink"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="bag-buyer-contact" className="block text-xs font-medium text-neutral-ink">
+                    Phone or email
+                  </label>
+                  <input
+                    id="bag-buyer-contact"
+                    type="text"
+                    required
+                    value={buyerContact}
+                    onChange={(e) => setBuyerContact(e.target.value)}
+                    autoComplete="tel"
+                    className="w-full min-h-[44px] px-3 rounded border border-neutral-line-strong text-sm text-neutral-ink"
+                  />
+                </div>
+              </div>
+
+              {checkoutError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 p-2.5 rounded border border-status-na/30 bg-status-na-tint text-status-na text-xs font-medium"
+                >
+                  <CircleAlert size={16} strokeWidth={1.75} className="shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{checkoutError}</span>
+                </div>
+              ) : null}
+
               <div className="border-t border-neutral-line pt-3 flex items-center justify-between text-base font-semibold text-neutral-ink tabular-nums">
-                <span>Total (TEST MODE)</span>
+                <span>Total</span>
                 <span>{formatRupees(totalInr)}</span>
               </div>
 
-              <Button
-                variant="primary"
-                fullWidth
-                onClick={() => {
-                  clearBag();
-                  setTestCheckoutDone(true);
-                }}
-              >
-                Place TEST MODE order · {formatRupees(totalInr)}
+              <Button type="submit" variant="primary" fullWidth disabled={submitting}>
+                {submitting ? "Creating order…" : `Checkout (Test mode) · ${formatRupees(totalInr)}`}
               </Button>
-            </>
+            </form>
           )}
         </div>
       </dialog>

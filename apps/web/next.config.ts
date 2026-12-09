@@ -1,12 +1,30 @@
 import type { NextConfig } from "next";
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-let apiOrigin: string | undefined;
-try {
-  apiOrigin = apiUrl ? new URL(apiUrl).origin : undefined;
-} catch {
-  apiOrigin = undefined;
+function extractOrigin(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return undefined;
+  }
 }
+
+const isDev = process.env.NODE_ENV === "development";
+const apiOrigin = extractOrigin(process.env.NEXT_PUBLIC_API_URL);
+const storageOrigin = extractOrigin(process.env.NEXT_PUBLIC_STORAGE_ORIGIN);
+
+const mediaSources = [
+  "'self'",
+  "blob:",
+  "data:",
+  storageOrigin,
+  apiOrigin,
+  "https:",
+]
+  .filter(Boolean)
+  .join(" ");
+
+const connectSources = ["'self'", apiOrigin, storageOrigin].filter(Boolean).join(" ");
 
 const securityHeaders = [
   { key: "X-DNS-Prefetch-Control", value: "on" },
@@ -18,13 +36,15 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: https:",
+      `img-src ${mediaSources}`,
+      `media-src ${mediaSources}`,
       "font-src 'self' data:",
-      `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ""}`,
+      `connect-src ${connectSources}`,
       "object-src 'none'",
       "base-uri 'self'",
+      "frame-ancestors 'self'",
     ].join("; "),
   },
 ];

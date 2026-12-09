@@ -4,12 +4,28 @@ import { ArrowLeft } from "lucide-react";
 import { CraftTag } from "@/components/CraftTag";
 import { StatusPill } from "@/components/StatusPill";
 import { InquiryForm } from "@/components/store/InquiryForm";
+import { listPublicPieces, type PublicPiece } from "@/lib/api";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Bulk inquiry",
 };
 
-export default function InquiryPage() {
+interface InquiryPageProps {
+  searchParams: Promise<{ piece_id?: string }>;
+}
+
+export default async function InquiryPage({ searchParams }: InquiryPageProps) {
+  const { piece_id } = await searchParams;
+  let availablePieces: PublicPiece[] = [];
+  try {
+    const res = await listPublicPieces({}, { cache: "no-store" });
+    availablePieces = res.items;
+  } catch {
+    availablePieces = [];
+  }
+
   return (
     <div lang="en" className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-10 py-8 lg:py-10 space-y-8">
       <div>
@@ -26,9 +42,6 @@ export default function InquiryPage() {
         <div className="flex flex-wrap items-center gap-2">
           <CraftTag label="Saudā · Bulk protection" thread="indigo" />
           <StatusPill status="waiting" label="Artisan approval required" />
-          <span className="inline-flex items-center px-2.5 py-1 rounded border border-neutral-line bg-neutral-sunken text-[13px] font-medium text-neutral-muted">
-            Demo data · TEST MODE
-          </span>
         </div>
         <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">
           Request a bulk weaving order
@@ -39,7 +52,7 @@ export default function InquiryPage() {
         </p>
       </header>
 
-      <InquiryForm />
+      <InquiryForm initialPieceId={piece_id ?? ""} availablePieces={availablePieces} />
     </div>
   );
 }

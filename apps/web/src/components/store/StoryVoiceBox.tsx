@@ -1,27 +1,53 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
+import { playReplyAudio } from "@/lib/media/playback";
 
 interface StoryVoiceBoxProps {
   headline: string;
-  subtitle: string;
+  storyText?: string | null;
+  storyLang?: string;
+  audioUrl?: string | null;
   makerName: string;
 }
 
-export function StoryVoiceBox({ headline, subtitle, makerName }: StoryVoiceBoxProps) {
+export function StoryVoiceBox({
+  headline,
+  storyText,
+  storyLang = "en-IN",
+  audioUrl,
+  makerName,
+}: StoryVoiceBoxProps) {
   const [playing, setPlaying] = useState(false);
+  const stopRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    if (!playing) return;
-    const timer = window.setTimeout(() => setPlaying(false), 5000);
     return () => {
-      window.clearTimeout(timer);
+      stopRef.current?.();
     };
-  }, [playing]);
+  }, []);
+
+  const hasContent = Boolean(storyText?.trim() || audioUrl);
 
   const togglePlay = () => {
-    setPlaying((prev) => !prev);
+    if (!hasContent) return;
+    if (playing) {
+      stopRef.current?.();
+      stopRef.current = null;
+      setPlaying(false);
+      return;
+    }
+
+    stopRef.current = playReplyAudio({
+      audioUrl: audioUrl ?? null,
+      textNative: storyText ?? "",
+      lang: storyLang,
+      degraded: audioUrl ? [] : ["tts_fallback"],
+      onStart: () => setPlaying(true),
+      onEnd: () => setPlaying(false),
+      onError: () => setPlaying(false),
+    });
   };
 
   return (
@@ -33,9 +59,12 @@ export function StoryVoiceBox({ headline, subtitle, makerName }: StoryVoiceBoxPr
         <button
           type="button"
           onClick={togglePlay}
+          disabled={!hasContent}
           aria-pressed={playing}
-          aria-label={playing ? `Pause ${makerName}'s voice preview` : `Play ${makerName}'s voice preview`}
-          className="w-12 h-12 rounded-full bg-neutral-ink text-neutral-canvas inline-flex items-center justify-center shrink-0 hover:bg-neutral-body transition-colors"
+          aria-label={
+            playing ? `Pause ${makerName}'s story` : `Play ${makerName}'s story`
+          }
+          className="w-12 h-12 rounded-full bg-neutral-ink text-neutral-canvas inline-flex items-center justify-center shrink-0 hover:bg-neutral-body transition-colors disabled:opacity-40"
         >
           {playing ? (
             <Pause size={20} strokeWidth={1.75} aria-hidden="true" />
@@ -46,14 +75,18 @@ export function StoryVoiceBox({ headline, subtitle, makerName }: StoryVoiceBoxPr
 
         <div className="min-w-0 space-y-0.5">
           <p className="text-base font-medium text-neutral-ink leading-snug">{headline}</p>
-          <p className="text-sm text-neutral-body leading-snug">{subtitle}</p>
+          <p className="text-sm text-neutral-body leading-snug">
+            {storyText?.trim() || "No story recorded yet."}
+          </p>
         </div>
       </div>
 
       <p role="status" aria-live="polite" className="text-[13px] text-neutral-muted">
-        {playing
-          ? `Playing demo voice preview for ${makerName} (sample audio placeholder)`
-          : "Tap play to preview demo voice card"}
+        {!hasContent
+          ? "Audio not available yet."
+          : playing
+            ? `Reading ${makerName}'s story.`
+            : "Tap play to hear the maker's story."}
       </p>
     </section>
   );

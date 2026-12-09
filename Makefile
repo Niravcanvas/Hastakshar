@@ -1,4 +1,4 @@
-.PHONY: up down migrate seed dev test verify
+.PHONY: up down migrate seed seed-dev dev test test-db verify
 
 up:
 	docker compose up -d --build
@@ -10,7 +10,10 @@ migrate:
 	cd apps/api && uv run python -m app.db.migrate
 
 seed:
-	cd apps/api && uv run python -m scripts.seed
+	@echo "Production seeding is not needed; use 'make seed-dev' for local development fixtures."
+
+seed-dev:
+	cd apps/api && APP_ENV=development uv run python -m scripts.dev_fixtures
 
 dev:
 	trap 'kill 0' EXIT INT TERM; \
@@ -20,6 +23,9 @@ dev:
 
 test:
 	cd apps/api && uv run pytest
+
+test-db:
+	cd apps/api && TEST_DATABASE_URL="$${TEST_DATABASE_URL:-postgresql://hastakshar:hastakshar@localhost:5432/hastakshar}" uv run pytest
 
 verify:
 	cd apps/api && uv run ruff check . && uv run pytest

@@ -1,0 +1,625 @@
+export type SupportedLocale =
+  | "hi-IN"
+  | "mr-IN"
+  | "ta-IN"
+  | "bn-IN"
+  | "te-IN"
+  | "gu-IN"
+  | "en-IN";
+
+export interface LanguageOption {
+  code: SupportedLocale;
+  htmlLang: string;
+  nativeName: string;
+  englishName: string;
+}
+
+export const LANGUAGE_OPTIONS: readonly LanguageOption[] = [
+  { code: "hi-IN", htmlLang: "hi", nativeName: "हिन्दी", englishName: "Hindi" },
+  { code: "mr-IN", htmlLang: "mr", nativeName: "मराठी", englishName: "Marathi" },
+  { code: "ta-IN", htmlLang: "ta", nativeName: "தமிழ்", englishName: "Tamil" },
+  { code: "bn-IN", htmlLang: "bn", nativeName: "বাংলা", englishName: "Bengali" },
+  { code: "te-IN", htmlLang: "te", nativeName: "తెలుగు", englishName: "Telugu" },
+  { code: "gu-IN", htmlLang: "gu", nativeName: "ગુજરાતી", englishName: "Gujarati" },
+];
+
+export const ENGLISH_OPTION: LanguageOption = {
+  code: "en-IN",
+  htmlLang: "en",
+  nativeName: "English",
+  englishName: "English",
+};
+
+export const ALL_LANGUAGE_OPTIONS: readonly LanguageOption[] = [
+  ...LANGUAGE_OPTIONS,
+  ENGLISH_OPTION,
+];
+
+export interface ChromeStrings {
+  skipToContent: string;
+  savedOnPhone: string;
+  offlineMode: string;
+  onlineReady: string;
+  tabTalk: string;
+  tabPieces: string;
+  tabSales: string;
+  tabProfile: string;
+  loading: string;
+  retry: string;
+  notAvailableYet: string;
+  errorGeneric: string;
+  back: string;
+  close: string;
+  save: string;
+  cancel: string;
+  signOut: string;
+  notSetYet: string;
+  signInTitle: string;
+  signInSubtitle: string;
+  phoneLabel: string;
+  phoneHint: string;
+  sendCode: string;
+  sendingCode: string;
+  otpLabel: string;
+  otpHint: string;
+  verifyCode: string;
+  verifyingCode: string;
+  changePhone: string;
+  resendCode: string;
+  demoSignInNotice: string;
+  rateLimitedWait: string;
+  chooseLangTitle: string;
+  chooseLangSubtitle: string;
+  tapAgain: string;
+  continueBtn: string;
+  sayLanguage: string;
+  listening: string;
+  speakHint: string;
+  talkHeading: string;
+  speakLabel: string;
+  stopLabel: string;
+  holdOrTap: string;
+  typeLabel: string;
+  photoLabel: string;
+  listenAgain: string;
+  playingAudio: string;
+  sendingTurn: string;
+  typeNoteLabel: string;
+  typePlaceholder: string;
+  sendText: string;
+  emptyTalkPrompt: string;
+  onboardingPrompt: string;
+  micUnavailable: string;
+  clipTooLarge: string;
+  repeatPrompt: string;
+  retakePrompt: string;
+  typeInsteadPrompt: string;
+  pendingProposalHeading: string;
+  changeLanguage: string;
+  queuedNotice: string;
+  youLabel: string;
+  assistantLabel: string;
+  haan: string;
+  na: string;
+  haanYaNa: string;
+  waitingAnswer: string;
+  noPendingProposal: string;
+  termsLocked: string;
+  costFloor: string;
+  marketBand: string;
+  suggestedPrice: string;
+  priceLabel: string;
+  qtyLabel: string;
+  deadlineLabel: string;
+  noBandAvailable: string;
+  darpanTitle: string;
+  takePhoto: string;
+  uploadFromDevice: string;
+  uploadingPhoto: string;
+  cameraUnavailable: string;
+  photosLabel: string;
+  noPhotosYet: string;
+  onlyWhatsTrue: string;
+  truthLockVerified: string;
+  truthLockIncomplete: string;
+  myPiecesTitle: string;
+  newPieceBtn: string;
+  piecesEmpty: string;
+  sectionWaiting: string;
+  sectionDraft: string;
+  sectionApproved: string;
+  sectionPublished: string;
+  sectionSold: string;
+  untitledPiece: string;
+  pieceNotFound: string;
+  backToPieces: string;
+  previewStoryCard: string;
+  noClaimsYet: string;
+  noStoryYet: string;
+  addPhotos: string;
+  salesTitle: string;
+  tabOrders: string;
+  tabInquiries: string;
+  ordersEmpty: string;
+  inquiriesEmpty: string;
+  ordersUnavailable: string;
+  inquiriesUnavailable: string;
+  stepAccepted: string;
+  stepDispatched: string;
+  stepDelivered: string;
+  acceptOrder: string;
+  markDispatched: string;
+  markDelivered: string;
+  buyerLabel: string;
+  saudaLabel: string;
+  requestedLabel: string;
+  capacityLabel: string;
+  counterOfferLabel: string;
+  orderStatusPending: string;
+  orderStatusAccepted: string;
+  orderStatusDispatched: string;
+  orderStatusDelivered: string;
+  profileTitle: string;
+  workshopDetails: string;
+  loomsLabel: string;
+  daysPerPieceLabel: string;
+  fairWageLabel: string;
+  languageSection: string;
+  tapToChangeLanguage: string;
+  voicePrivacyTitle: string;
+  voicePrivacyBody: string;
+  onboardedBadge: string;
+  onboardingNeededBadge: string;
+}
+
+const EN_STRINGS: ChromeStrings = {
+  skipToContent: "Skip to main content",
+  savedOnPhone: "Saved on phone · will send",
+  offlineMode: "Offline · saves on phone",
+  onlineReady: "Online",
+  tabTalk: "Talk",
+  tabPieces: "Pieces",
+  tabSales: "Sales",
+  tabProfile: "Profile",
+  loading: "Loading…",
+  retry: "Try again",
+  notAvailableYet: "Not available yet.",
+  errorGeneric: "Could not load right now.",
+  back: "Back",
+  close: "Close",
+  save: "Save",
+  cancel: "Cancel",
+  signOut: "Sign out",
+  notSetYet: "Not set yet",
+  signInTitle: "Sign in",
+  signInSubtitle: "Enter your phone number to receive a one-time code.",
+  phoneLabel: "Phone number",
+  phoneHint: "10-digit Indian mobile number or E.164 (e.g. +919876543210).",
+  sendCode: "Send code",
+  sendingCode: "Sending code…",
+  otpLabel: "Verification code",
+  otpHint: "Enter the 6-digit code.",
+  verifyCode: "Verify and continue",
+  verifyingCode: "Verifying…",
+  changePhone: "Change number",
+  resendCode: "Resend code",
+  demoSignInNotice: "Demo sign-in: this server is running in demo OTP mode.",
+  rateLimitedWait: "Too many attempts. Please wait before trying again.",
+  chooseLangTitle: "Choose your language",
+  chooseLangSubtitle: "Tap a language to select it. Tap again to continue.",
+  tapAgain: "Tap again",
+  continueBtn: "Continue",
+  sayLanguage: "Speak instead",
+  listening: "Listening…",
+  speakHint: "You can also speak once signed in.",
+  talkHeading: "Talk",
+  speakLabel: "Speak",
+  stopLabel: "Stop",
+  holdOrTap: "Tap to speak (up to 25 s)",
+  typeLabel: "Type",
+  photoLabel: "Photo",
+  listenAgain: "Listen again",
+  playingAudio: "Playing…",
+  sendingTurn: "Sending…",
+  typeNoteLabel: "Type a message",
+  typePlaceholder: "Write in your language…",
+  sendText: "Send",
+  emptyTalkPrompt: "Press the mic and tell me about a piece.",
+  onboardingPrompt: "Welcome. Press the mic and tell me your name, village, craft, and looms.",
+  micUnavailable: "Microphone is not available here. You can type instead.",
+  clipTooLarge: "Audio clip exceeds 2 MiB. Please record a shorter message.",
+  repeatPrompt: "Please say that again clearly.",
+  retakePrompt: "Please take a clearer photo.",
+  typeInsteadPrompt: "Speech was unclear. You can type instead.",
+  pendingProposalHeading: "Waiting for your decision",
+  changeLanguage: "Language",
+  queuedNotice: "Saved on phone · will send when online.",
+  youLabel: "You",
+  assistantLabel: "Hastakshar",
+  haan: "Haan",
+  na: "Na",
+  haanYaNa: "Haan ya na?",
+  waitingAnswer: "Waiting for your answer",
+  noPendingProposal: "No pending proposal right now.",
+  termsLocked: "Terms are locked to this hash. Any change creates a new proposal.",
+  costFloor: "Cost floor",
+  marketBand: "Market band",
+  suggestedPrice: "Suggested price",
+  priceLabel: "Price",
+  qtyLabel: "Quantity",
+  deadlineLabel: "Days",
+  noBandAvailable: "No comparable market data yet",
+  darpanTitle: "Darpan · photos",
+  takePhoto: "Take photo",
+  uploadFromDevice: "Choose photo",
+  uploadingPhoto: "Uploading…",
+  cameraUnavailable: "Camera preview unavailable. Choose a photo file instead.",
+  photosLabel: "Photos",
+  noPhotosYet: "No photos added yet.",
+  onlyWhatsTrue: "Only what's true",
+  truthLockVerified: "All claims verified",
+  truthLockIncomplete: "Needs evidence before publishing",
+  myPiecesTitle: "My pieces",
+  newPieceBtn: "New",
+  piecesEmpty: "No pieces yet. Press the mic and tell me about one.",
+  sectionWaiting: "Waiting for your answer",
+  sectionDraft: "In progress",
+  sectionApproved: "Approved",
+  sectionPublished: "Published",
+  sectionSold: "Sold",
+  untitledPiece: "Untitled piece",
+  pieceNotFound: "Piece not found.",
+  backToPieces: "Back to pieces",
+  previewStoryCard: "Preview QR story card",
+  noClaimsYet: "No verified claims extracted yet.",
+  noStoryYet: "No story drafted yet.",
+  addPhotos: "Add photos",
+  salesTitle: "Sales",
+  tabOrders: "Orders",
+  tabInquiries: "Bulk inquiries",
+  ordersEmpty: "No orders yet.",
+  inquiriesEmpty: "No bulk inquiries yet.",
+  ordersUnavailable: "Orders are not available yet.",
+  inquiriesUnavailable: "Bulk inquiries are not available yet.",
+  stepAccepted: "Accepted",
+  stepDispatched: "Dispatched",
+  stepDelivered: "Delivered",
+  acceptOrder: "Accept order",
+  markDispatched: "Mark dispatched",
+  markDelivered: "Mark delivered",
+  buyerLabel: "Buyer",
+  saudaLabel: "Saudā · Bulk inquiry",
+  requestedLabel: "Requested",
+  capacityLabel: "Capacity audit",
+  counterOfferLabel: "Counter-offer",
+  orderStatusPending: "Pending acceptance",
+  orderStatusAccepted: "Accepted",
+  orderStatusDispatched: "Dispatched",
+  orderStatusDelivered: "Delivered",
+  profileTitle: "Maker profile",
+  workshopDetails: "Workshop details",
+  loomsLabel: "Looms",
+  daysPerPieceLabel: "Days per piece",
+  fairWageLabel: "Fair wage",
+  languageSection: "Language",
+  tapToChangeLanguage: "Tap to change language",
+  voicePrivacyTitle: "Voice and privacy",
+  voicePrivacyBody:
+    "Voice notes stay saved on your phone until sent. Nothing is priced, published, or accepted without your spoken Haan.",
+  onboardedBadge: "Profile complete",
+  onboardingNeededBadge: "Voice onboarding pending",
+};
+
+const HI_STRINGS: ChromeStrings = {
+  skipToContent: "मुख्य सामग्री पर जाएँ",
+  savedOnPhone: "फ़ोन पर सुरक्षित · भेजेंगे",
+  offlineMode: "ऑफ़लाइन · फ़ोन पर सुरक्षित",
+  onlineReady: "ऑनलाइन",
+  tabTalk: "बोलें",
+  tabPieces: "टुकड़े",
+  tabSales: "बिक्री",
+  tabProfile: "मैं",
+  loading: "लोड हो रहा है…",
+  retry: "फिर से कोशिश करें",
+  notAvailableYet: "यह सुविधा अभी उपलब्ध नहीं है।",
+  errorGeneric: "अभी जानकारी नहीं मिल सकी।",
+  back: "वापस",
+  close: "बंद",
+  save: "सहेजें",
+  cancel: "रद्द करें",
+  signOut: "साइन आउट",
+  notSetYet: "अभी तय नहीं",
+  signInTitle: "साइन इन करें",
+  signInSubtitle: "कोड पाने के लिए अपना फ़ोन नंबर डालें।",
+  phoneLabel: "फ़ोन नंबर",
+  phoneHint: "10 अंकों का मोबाइल नंबर या +91 के साथ लिखें।",
+  sendCode: "कोड भेजें",
+  sendingCode: "कोड भेजा जा रहा है…",
+  otpLabel: "सत्यापन कोड",
+  otpHint: "6 अंकों का कोड डालें।",
+  verifyCode: "आगे बढ़ें",
+  verifyingCode: "जाँच हो रही है…",
+  changePhone: "नंबर बदलें",
+  resendCode: "कोड फिर भेजें",
+  demoSignInNotice: "डेमो साइन-इन: यह सर्वर डेमो OTP मोड में चल रहा है।",
+  rateLimitedWait: "बहुत बार कोशिश हुई। कृपया थोड़ी देर बाद फिर प्रयास करें।",
+  chooseLangTitle: "अपनी भाषा चुनें",
+  chooseLangSubtitle: "चुनने के लिए भाषा पर टैप करें। आगे बढ़ने के लिए फिर टैप करें।",
+  tapAgain: "फिर टैप करें",
+  continueBtn: "आगे बढ़ें",
+  sayLanguage: "बोलकर चुनें",
+  listening: "सुन रहे हैं…",
+  speakHint: "साइन इन के बाद आप बोलकर भी बात कर सकते हैं।",
+  talkHeading: "बातचीत",
+  speakLabel: "बोलें",
+  stopLabel: "रोकें",
+  holdOrTap: "बोलने के लिए दबाएँ (25 सेकंड तक)",
+  typeLabel: "लिखें",
+  photoLabel: "फ़ोटो",
+  listenAgain: "फिर से सुनें",
+  playingAudio: "सुन रहे हैं…",
+  sendingTurn: "भेज रहे हैं…",
+  typeNoteLabel: "संदेश लिखें",
+  typePlaceholder: "अपनी भाषा में लिखें…",
+  sendText: "भेजें",
+  emptyTalkPrompt: "माइक दबाएँ और अपने टुकड़े के बारे में बताएँ।",
+  onboardingPrompt: "स्वागत है। माइक दबाएँ और अपना नाम, गाँव, काम और करघे बताएँ।",
+  micUnavailable: "यहाँ माइक उपलब्ध नहीं है। आप लिखकर भेज सकते हैं।",
+  clipTooLarge: "आवाज़ 2 MB से बड़ी है। कृपया छोटा संदेश बोलें।",
+  repeatPrompt: "कृपया साफ़-साफ़ फिर से बोलें।",
+  retakePrompt: "कृपया साफ़ फ़ोटो फिर से लें।",
+  typeInsteadPrompt: "आवाज़ साफ़ नहीं मिली। कृपया लिखकर बताएँ।",
+  pendingProposalHeading: "आपके जवाब का इंतज़ार",
+  changeLanguage: "भाषा",
+  queuedNotice: "फ़ोन पर सुरक्षित · नेटवर्क आने पर अपने-आप जाएगा।",
+  youLabel: "आप",
+  assistantLabel: "हस्ताक्षर",
+  haan: "हाँ",
+  na: "ना",
+  haanYaNa: "हाँ या ना?",
+  waitingAnswer: "आपके जवाब का इंतज़ार",
+  noPendingProposal: "अभी कोई लंबित प्रस्ताव नहीं है।",
+  termsLocked: "शर्तें इस कोड से जुड़ी हैं। कुछ बदला तो नया प्रस्ताव बनेगा।",
+  costFloor: "आपकी लागत (इससे कम नहीं)",
+  marketBand: "बाज़ार में इसी तरह के",
+  suggestedPrice: "सुझाई कीमत",
+  priceLabel: "कीमत",
+  qtyLabel: "मात्रा",
+  deadlineLabel: "दिन",
+  noBandAvailable: "बाज़ार की तुलना अभी उपलब्ध नहीं है",
+  darpanTitle: "दर्पण · फ़ोटो",
+  takePhoto: "फ़ोटो लें",
+  uploadFromDevice: "फ़ोन से फ़ोटो चुनें",
+  uploadingPhoto: "फ़ोटो अपलोड हो रही है…",
+  cameraUnavailable: "कैमरा उपलब्ध नहीं है। फ़ोन से फ़ोटो चुनें।",
+  photosLabel: "फ़ोटो",
+  noPhotosYet: "अभी कोई फ़ोटो नहीं जुड़ी है।",
+  onlyWhatsTrue: "केवल वही जो सच है",
+  truthLockVerified: "सभी तथ्य प्रमाणित हैं",
+  truthLockIncomplete: "प्रकाशन से पहले प्रमाण ज़रूरी है",
+  myPiecesTitle: "मेरे टुकड़े",
+  newPieceBtn: "नया",
+  piecesEmpty: "अभी कोई टुकड़ा नहीं है। माइक दबाएँ और किसी टुकड़े के बारे में बताएँ।",
+  sectionWaiting: "आपके जवाब का इंतज़ार",
+  sectionDraft: "तैयार हो रहे हैं",
+  sectionApproved: "मंज़ूर",
+  sectionPublished: "बिक्री पर",
+  sectionSold: "बिक गए",
+  untitledPiece: "बिना नाम का टुकड़ा",
+  pieceNotFound: "यह टुकड़ा नहीं मिला।",
+  backToPieces: "टुकड़ों पर वापस",
+  previewStoryCard: "QR कहानी कार्ड देखें",
+  noClaimsYet: "अभी कोई प्रमाणित जानकारी दर्ज नहीं है।",
+  noStoryYet: "अभी कहानी तैयार नहीं हुई है।",
+  addPhotos: "फ़ोटो जोड़ें",
+  salesTitle: "बिक्री",
+  tabOrders: "ऑर्डर",
+  tabInquiries: "थोक पूछताछ",
+  ordersEmpty: "अभी कोई ऑर्डर नहीं है।",
+  inquiriesEmpty: "अभी कोई थोक पूछताछ नहीं है।",
+  ordersUnavailable: "ऑर्डर की जानकारी अभी उपलब्ध नहीं है।",
+  inquiriesUnavailable: "थोक पूछताछ अभी उपलब्ध नहीं है।",
+  stepAccepted: "स्वीकार",
+  stepDispatched: "भेजा",
+  stepDelivered: "पहुँचा",
+  acceptOrder: "ऑर्डर स्वीकार करें",
+  markDispatched: "भेजा गया लिखें",
+  markDelivered: "पहुँच गया लिखें",
+  buyerLabel: "ख़रीदार",
+  saudaLabel: "सौदा · थोक पूछताछ",
+  requestedLabel: "माँग",
+  capacityLabel: "क्षमता जाँच",
+  counterOfferLabel: "जवाबी प्रस्ताव",
+  orderStatusPending: "स्वीकृति बाकी",
+  orderStatusAccepted: "स्वीकार हुआ",
+  orderStatusDispatched: "भेज दिया",
+  orderStatusDelivered: "पहुँच गया",
+  profileTitle: "मेरी पहचान",
+  workshopDetails: "करघा विवरण",
+  loomsLabel: "करघे",
+  daysPerPieceLabel: "प्रति टुकड़ा दिन",
+  fairWageLabel: "उचित मज़दूरी",
+  languageSection: "भाषा",
+  tapToChangeLanguage: "भाषा बदलने के लिए दबाएँ",
+  voicePrivacyTitle: "आवाज़ और निजता",
+  voicePrivacyBody:
+    "आपकी आवाज़ फ़ोन पर सुरक्षित रहती है। आपकी “हाँ” के बिना कोई कीमत, प्रकाशन या सौदा तय नहीं होता।",
+  onboardedBadge: "प्रोफ़ाइल पूरी है",
+  onboardingNeededBadge: "बोलकर जानकारी देना बाकी है",
+};
+
+const MR_STRINGS: ChromeStrings = {
+  skipToContent: "मुख्य मजकुरावर जा",
+  savedOnPhone: "फोनवर जतन · पाठवले जाईल",
+  offlineMode: "ऑफलाइन · फोनवर जतन",
+  onlineReady: "ऑनलाइन",
+  tabTalk: "बोला",
+  tabPieces: "वस्तू",
+  tabSales: "विक्री",
+  tabProfile: "मी",
+  loading: "लोड होत आहे…",
+  retry: "पुन्हा प्रयत्न करा",
+  notAvailableYet: "ही सेवा अद्याप उपलब्ध नाही.",
+  errorGeneric: "सध्या माहिती मिळू शकली नाही.",
+  back: "मागे",
+  close: "बंद",
+  save: "जतन करा",
+  cancel: "रद्द करा",
+  signOut: "बाहेर पडा",
+  notSetYet: "अद्याप ठरवले नाही",
+  signInTitle: "साइन इन करा",
+  signInSubtitle: "कोड मिळवण्यासाठी तुमचा फोन नंबर टाका.",
+  phoneLabel: "फोन नंबर",
+  phoneHint: "१० अंकी मोबाईल नंबर किंवा +91 सह लिहा.",
+  sendCode: "कोड पाठवा",
+  sendingCode: "कोड पाठवत आहे…",
+  otpLabel: "पडताळणी कोड",
+  otpHint: "६ अंकी कोड टाका.",
+  verifyCode: "पुढे जा",
+  verifyingCode: "तपासत आहे…",
+  changePhone: "नंबर बदला",
+  resendCode: "कोड पुन्हा पाठवा",
+  demoSignInNotice: "डेमो साइन-इन: हा सर्व्हर डेमो OTP मोडवर सुरू आहे.",
+  rateLimitedWait: "खूप प्रयत्न झाले. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा.",
+  chooseLangTitle: "तुमची भाषा निवडा",
+  chooseLangSubtitle: "निवडण्यासाठी भाषेवर टॅप करा. पुढे जाण्यासाठी पुन्हा टॅप करा.",
+  tapAgain: "पुन्हा टॅप करा",
+  continueBtn: "पुढे जा",
+  sayLanguage: "बोलून निवडा",
+  listening: "ऐकत आहे…",
+  speakHint: "साइन इन केल्यानंतर तुम्ही बोलूनही संवाद साधू शकता.",
+  talkHeading: "संवाद",
+  speakLabel: "बोला",
+  stopLabel: "थांबवा",
+  holdOrTap: "बोलण्यासाठी दाबा (२५ सेकंदांपर्यंत)",
+  typeLabel: "लिहा",
+  photoLabel: "फोटो",
+  listenAgain: "पुन्हा ऐका",
+  playingAudio: "ऐकत आहे…",
+  sendingTurn: "पाठवत आहे…",
+  typeNoteLabel: "संदेश लिहा",
+  typePlaceholder: "तुमच्या भाषेत लिहा…",
+  sendText: "पाठवा",
+  emptyTalkPrompt: "माइक दाबा आणि तुमच्या वस्तूबद्दल सांगा.",
+  onboardingPrompt: "स्वागत आहे. माइक दाबा आणि तुमचे नाव, गाव, कला आणि हातमाग सांगा.",
+  micUnavailable: "येथे माइक उपलब्ध नाही. तुम्ही लिहून पाठवू शकता.",
+  clipTooLarge: "आवाज २ MB पेक्षा मोठा आहे. कृपया छोटा संदेश बोला.",
+  repeatPrompt: "कृपया पुन्हा स्पष्ट बोला.",
+  retakePrompt: "कृपया स्पष्ट फोटो पुन्हा घ्या.",
+  typeInsteadPrompt: "आवाज स्पष्ट आला नाही. कृपया लिहून सांगा.",
+  pendingProposalHeading: "तुमच्या उत्तराची प्रतीक्षा",
+  changeLanguage: "भाषा",
+  queuedNotice: "फोनवर जतन · नेटवर्क आल्यावर आपोआप पाठवले जाईल.",
+  youLabel: "तुम्ही",
+  assistantLabel: "हस्ताक्षर",
+  haan: "हो",
+  na: "नाही",
+  haanYaNa: "हो की नाही?",
+  waitingAnswer: "तुमच्या उत्तराची प्रतीक्षा",
+  noPendingProposal: "सध्या कोणताही प्रलंबित प्रस्ताव नाही.",
+  termsLocked: "अटी या कोडशी जोडलेल्या आहेत. बदल झाल्यास नवा प्रस्ताव तयार होईल.",
+  costFloor: "तुमचा खर्च (यापेक्षा कमी नाही)",
+  marketBand: "बाजारातील अशीच कामे",
+  suggestedPrice: "सुचवलेली किंमत",
+  priceLabel: "किंमत",
+  qtyLabel: "नग",
+  deadlineLabel: "दिवस",
+  noBandAvailable: "बाजारातील तुलना अद्याप उपलब्ध नाही",
+  darpanTitle: "दर्पण · फोटो",
+  takePhoto: "फोटो काढा",
+  uploadFromDevice: "फोनमधून फोटो निवडा",
+  uploadingPhoto: "फोटो अपलोड होत आहे…",
+  cameraUnavailable: "कॅमेरा उपलब्ध नाही. फोनमधून फोटो निवडा.",
+  photosLabel: "फोटो",
+  noPhotosYet: "अद्याप कोणताही फोटो जोडलेला नाही.",
+  onlyWhatsTrue: "फक्त जे खरे आहे तेच",
+  truthLockVerified: "सर्व माहिती प्रमाणित आहे",
+  truthLockIncomplete: "प्रसिद्ध करण्यापूर्वी पुरावा आवश्यक आहे",
+  myPiecesTitle: "माझ्या वस्तू",
+  newPieceBtn: "नवीन",
+  piecesEmpty: "अद्याप कोणतीही वस्तू नाही. माइक दाबा आणि एका वस्तूबद्दल सांगा.",
+  sectionWaiting: "तुमच्या उत्तराची प्रतीक्षा",
+  sectionDraft: "तयार होत आहेत",
+  sectionApproved: "मंजूर",
+  sectionPublished: "विक्रीसाठी",
+  sectionSold: "विकल्या गेल्या",
+  untitledPiece: "नाव नसलेली वस्तू",
+  pieceNotFound: "ही वस्तू सापडली नाही.",
+  backToPieces: "वस्तूंवर परत",
+  previewStoryCard: "QR कथा कार्ड पहा",
+  noClaimsYet: "अद्याप कोणतीही प्रमाणित माहिती नोंदलेली नाही.",
+  noStoryYet: "अद्याप कथा तयार झालेली नाही.",
+  addPhotos: "फोटो जोडा",
+  salesTitle: "विक्री",
+  tabOrders: "ऑर्डर",
+  tabInquiries: "घाऊक चौकशी",
+  ordersEmpty: "अद्याप कोणतीही ऑर्डर नाही.",
+  inquiriesEmpty: "अद्याप कोणतीही घाऊक चौकशी नाही.",
+  ordersUnavailable: "ऑर्डरची माहिती अद्याप उपलब्ध नाही.",
+  inquiriesUnavailable: "घाऊक चौकशी अद्याप उपलब्ध नाही.",
+  stepAccepted: "स्वीकारले",
+  stepDispatched: "पाठवले",
+  stepDelivered: "पोहोचले",
+  acceptOrder: "ऑर्डर स्वीकारा",
+  markDispatched: "पाठवले म्हणून नोंदवा",
+  markDelivered: "पोहोचले म्हणून नोंदवा",
+  buyerLabel: "खरेदीदार",
+  saudaLabel: "सौदा · घाऊक चौकशी",
+  requestedLabel: "मागणी",
+  capacityLabel: "क्षमता तपासणी",
+  counterOfferLabel: "प्रतिप्रस्ताव",
+  orderStatusPending: "स्वीकृती बाकी",
+  orderStatusAccepted: "स्वीकारले",
+  orderStatusDispatched: "पाठवले",
+  orderStatusDelivered: "पोहोचले",
+  profileTitle: "माझी ओळख",
+  workshopDetails: "हातमाग तपशील",
+  loomsLabel: "हातमाग",
+  daysPerPieceLabel: "प्रती वस्तू दिवस",
+  fairWageLabel: "योग्य मजुरी",
+  languageSection: "भाषा",
+  tapToChangeLanguage: "भाषा बदलण्यासाठी दाबा",
+  voicePrivacyTitle: "आवाज आणि गोपनीयता",
+  voicePrivacyBody:
+    "तुमचे आवाज फोनवर सुरक्षित राहतात. तुमच्या “हो” शिवाय कोणतीही किंमत, प्रसिद्धी किंवा व्यवहार ठरवला जात नाही.",
+  onboardedBadge: "प्रोफाइल पूर्ण आहे",
+  onboardingNeededBadge: "बोलून माहिती देणे बाकी आहे",
+};
+
+const TABLES: Record<"en-IN" | "hi-IN" | "mr-IN", ChromeStrings> = {
+  "en-IN": EN_STRINGS,
+  "hi-IN": HI_STRINGS,
+  "mr-IN": MR_STRINGS,
+};
+
+export function normalizeLocale(locale?: string | null): SupportedLocale {
+  if (!locale) return "en-IN";
+  const lower = locale.toLowerCase();
+  if (lower.startsWith("hi")) return "hi-IN";
+  if (lower.startsWith("mr")) return "mr-IN";
+  if (lower.startsWith("ta")) return "ta-IN";
+  if (lower.startsWith("bn")) return "bn-IN";
+  if (lower.startsWith("te")) return "te-IN";
+  if (lower.startsWith("gu")) return "gu-IN";
+  return "en-IN";
+}
+
+export function getChromeStrings(locale?: string | null): ChromeStrings {
+  const normalized = normalizeLocale(locale);
+  if (normalized === "hi-IN") return TABLES["hi-IN"];
+  if (normalized === "mr-IN") return TABLES["mr-IN"];
+  return TABLES["en-IN"];
+}
+
+export function toHtmlLang(locale?: string | null): string {
+  const normalized = normalizeLocale(locale);
+  const found = ALL_LANGUAGE_OPTIONS.find((item) => item.code === normalized);
+  return found ? found.htmlLang : "en";
+}
+
+export function getLanguageOption(locale?: string | null): LanguageOption {
+  const normalized = normalizeLocale(locale);
+  return (
+    ALL_LANGUAGE_OPTIONS.find((item) => item.code === normalized) ?? ENGLISH_OPTION
+  );
+}

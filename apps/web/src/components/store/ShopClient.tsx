@@ -4,58 +4,93 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { BadgeCheck, MapPin, ShieldCheck, X } from "lucide-react";
 import { CraftTag } from "@/components/CraftTag";
-import { formatRupees } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import type { PublicPiece } from "@/lib/api";
+import { formatOptionalRupees, parseRupeeNumber } from "@/lib/format";
 import {
-  CLUSTER_FILTER_OPTIONS,
-  CRAFT_FILTER_OPTIONS,
-  DEMO_PRODUCTS,
-  MOBILE_CRAFT_CHIPS,
-  PRICE_FILTER_OPTIONS,
-  type ClusterFilter,
-  type CraftName,
-  type PriceBucketId,
-} from "./demoCatalog";
+  getPublicCluster,
+  getPublicCraft,
+  getPublicMakerName,
+  getPublicPhotoUrl,
+  threadForCraft,
+} from "@/lib/publicPiece";
+import { cn } from "@/lib/utils";
 import { useStore } from "./StoreContext";
+
+type PriceBucketId = "under-2000" | "2000-5000" | "over-5000";
+
+const PRICE_FILTER_OPTIONS: {
+  id: PriceBucketId;
+  label: string;
+  matches: (priceInr: number) => boolean;
+}[] = [
+  { id: "under-2000", label: "Under ₹2,000", matches: (p) => p < 2000 },
+  { id: "2000-5000", label: "₹2,000 – ₹5,000", matches: (p) => p >= 2000 && p <= 5000 },
+  { id: "over-5000", label: "Over ₹5,000", matches: (p) => p > 5000 },
+];
 
 function toggleInList<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
 }
 
-export function ShopClient() {
+export interface ShopClientProps {
+  initialPieces: PublicPiece[];
+  status: "ok" | "unavailable" | "error";
+  errorMessage?: string;
+}
+
+export function ShopClient({ initialPieces, status, errorMessage }: ShopClientProps) {
   const { searchQuery, setSearchQuery } = useStore();
-  const [selectedCrafts, setSelectedCrafts] = useState<CraftName[]>([]);
-  const [selectedClusters, setSelectedClusters] = useState<ClusterFilter[]>([]);
+  const [selectedCrafts, setSelectedCrafts] = useState<string[]>([]);
+  const [selectedClusters, setSelectedClusters] = useState<string[]>([]);
   const [selectedPriceBuckets, setSelectedPriceBuckets] = useState<PriceBucketId[]>([]);
+
+  const craftOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const piece of initialPieces) {
+      set.add(getPublicCraft(piece));
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [initialPieces]);
+
+  const clusterOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const piece of initialPieces) {
+      const cluster = getPublicCluster(piece);
+      if (cluster) set.add(cluster);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [initialPieces]);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
-    return DEMO_PRODUCTS.filter((product) => {
-      if (selectedCrafts.length > 0 && !selectedCrafts.includes(product.craft)) {
+    return initialPieces.filter((piece) => {
+      const craft = getPublicCraft(piece);
+      const cluster = getPublicCluster(piece);
+      const makerName = getPublicMakerName(piece);
+      const priceNum = parseRupeeNumber(piece.price_inr);
+
+      if (selectedCrafts.length > 0 && !selectedCrafts.includes(craft)) {
         return false;
       }
-      if (
-        selectedClusters.length > 0 &&
-        !selectedClusters.includes(product.clusterShort as ClusterFilter)
-      ) {
+      if (selectedClusters.length > 0 && !selectedClusters.includes(cluster)) {
         return false;
       }
       if (selectedPriceBuckets.length > 0) {
+        if (priceNum === null) return false;
         const matchesBucket = selectedPriceBuckets.some((bucketId) => {
           const bucket = PRICE_FILTER_OPTIONS.find((opt) => opt.id === bucketId);
-          return bucket ? bucket.matches(product.priceInr) : false;
+          return bucket ? bucket.matches(priceNum) : false;
         });
         if (!matchesBucket) return false;
       }
       if (q) {
-        const haystack =
-          `${product.title} ${product.craft} ${product.makerName} ${product.clusterFull}`.toLowerCase();
+        const haystack = `${piece.title ?? ""} ${craft} ${makerName} ${cluster}`.toLowerCase();
         if (!haystack.includes(q)) return false;
       }
       return true;
     });
-  }, [searchQuery, selectedCrafts, selectedClusters, selectedPriceBuckets]);
+  }, [initialPieces, searchQuery, selectedCrafts, selectedClusters, selectedPriceBuckets]);
 
   const hasActiveFilters =
     selectedCrafts.length > 0 ||
@@ -73,7 +108,6 @@ export function ShopClient() {
   return (
     <div lang="en" className="max-w-[1340px] mx-auto px-4 lg:px-8 py-5 lg:py-8 space-y-10">
       <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8 items-start">
-        {/* Desktop left filter column (220px) */}
         <aside aria-label="Product filters" className="hidden lg:block space-y-6">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-line">
             <h2 className="text-sm font-semibold text-neutral-ink">Filters</h2>
@@ -88,53 +122,57 @@ export function ShopClient() {
             )}
           </div>
 
-          <fieldset className="space-y-1">
-            <legend className="text-[13px] font-semibold text-neutral-ink mb-2">Craft</legend>
-            {CRAFT_FILTER_OPTIONS.map((craft) => {
-              const id = `filter-craft-${craft.toLowerCase()}`;
-              const checked = selectedCrafts.includes(craft);
-              return (
-                <label
-                  key={craft}
-                  htmlFor={id}
-                  className="flex items-center gap-2.5 min-h-[40px] px-1 -mx-1 rounded text-sm text-neutral-body hover:text-neutral-ink cursor-pointer"
-                >
-                  <input
-                    id={id}
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => setSelectedCrafts((prev) => toggleInList(prev, craft))}
-                    className="w-4 h-4 rounded border-neutral-line-strong accent-neutral-ink cursor-pointer shrink-0"
-                  />
-                  <span>{craft}</span>
-                </label>
-              );
-            })}
-          </fieldset>
+          {craftOptions.length > 0 ? (
+            <fieldset className="space-y-1">
+              <legend className="text-[13px] font-semibold text-neutral-ink mb-2">Craft</legend>
+              {craftOptions.map((craft) => {
+                const id = `filter-craft-${craft.toLowerCase().replace(/\s+/g, "-")}`;
+                const checked = selectedCrafts.includes(craft);
+                return (
+                  <label
+                    key={craft}
+                    htmlFor={id}
+                    className="flex items-center gap-2.5 min-h-[40px] px-1 -mx-1 rounded text-sm text-neutral-body hover:text-neutral-ink cursor-pointer"
+                  >
+                    <input
+                      id={id}
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => setSelectedCrafts((prev) => toggleInList(prev, craft))}
+                      className="w-4 h-4 rounded border-neutral-line-strong accent-neutral-ink cursor-pointer shrink-0"
+                    />
+                    <span>{craft}</span>
+                  </label>
+                );
+              })}
+            </fieldset>
+          ) : null}
 
-          <fieldset className="space-y-1 pt-4 border-t border-neutral-line">
-            <legend className="text-[13px] font-semibold text-neutral-ink mb-2">Cluster</legend>
-            {CLUSTER_FILTER_OPTIONS.map((cluster) => {
-              const id = `filter-cluster-${cluster.toLowerCase()}`;
-              const checked = selectedClusters.includes(cluster);
-              return (
-                <label
-                  key={cluster}
-                  htmlFor={id}
-                  className="flex items-center gap-2.5 min-h-[40px] px-1 -mx-1 rounded text-sm text-neutral-body hover:text-neutral-ink cursor-pointer"
-                >
-                  <input
-                    id={id}
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => setSelectedClusters((prev) => toggleInList(prev, cluster))}
-                    className="w-4 h-4 rounded border-neutral-line-strong accent-neutral-ink cursor-pointer shrink-0"
-                  />
-                  <span>{cluster}</span>
-                </label>
-              );
-            })}
-          </fieldset>
+          {clusterOptions.length > 0 ? (
+            <fieldset className="space-y-1 pt-4 border-t border-neutral-line">
+              <legend className="text-[13px] font-semibold text-neutral-ink mb-2">Cluster</legend>
+              {clusterOptions.map((cluster) => {
+                const id = `filter-cluster-${cluster.toLowerCase().replace(/\s+/g, "-")}`;
+                const checked = selectedClusters.includes(cluster);
+                return (
+                  <label
+                    key={cluster}
+                    htmlFor={id}
+                    className="flex items-center gap-2.5 min-h-[40px] px-1 -mx-1 rounded text-sm text-neutral-body hover:text-neutral-ink cursor-pointer"
+                  >
+                    <input
+                      id={id}
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => setSelectedClusters((prev) => toggleInList(prev, cluster))}
+                      className="w-4 h-4 rounded border-neutral-line-strong accent-neutral-ink cursor-pointer shrink-0"
+                    />
+                    <span>{cluster}</span>
+                  </label>
+                );
+              })}
+            </fieldset>
+          ) : null}
 
           <fieldset className="space-y-1 pt-4 border-t border-neutral-line">
             <legend className="text-[13px] font-semibold text-neutral-ink mb-2">Price</legend>
@@ -163,69 +201,63 @@ export function ShopClient() {
           </fieldset>
         </aside>
 
-        {/* Main storefront column */}
         <div className="min-w-0 space-y-5">
           <header className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="text-2xl lg:text-[28px] font-semibold text-neutral-ink leading-tight">
-                Handmade, by the maker
-              </h1>
-              <span className="inline-flex items-center px-2.5 py-1 rounded border border-neutral-line bg-neutral-sunken text-[13px] font-medium text-neutral-muted">
-                Sample products · demo data
-              </span>
-            </div>
+            <h1 className="text-2xl lg:text-[28px] font-semibold text-neutral-ink leading-tight">
+              Handmade, by the maker
+            </h1>
             <p className="text-sm lg:text-base text-neutral-body">
               Every piece carries a signature you can check.
             </p>
           </header>
 
-          {/* Mobile (< 1024px) filter chips */}
-          <div
-            role="group"
-            aria-label="Filter by craft"
-            className="flex lg:hidden items-center gap-2 overflow-x-auto scrollbar-none pb-1"
-          >
-            {MOBILE_CRAFT_CHIPS.map((chip) => {
-              const pressed = selectedCrafts.includes(chip.craft);
-              return (
+          {craftOptions.length > 0 ? (
+            <div
+              role="group"
+              aria-label="Filter by craft"
+              className="flex lg:hidden items-center gap-2 overflow-x-auto scrollbar-none pb-1"
+            >
+              {craftOptions.map((craft) => {
+                const pressed = selectedCrafts.includes(craft);
+                return (
+                  <button
+                    key={craft}
+                    type="button"
+                    aria-pressed={pressed}
+                    onClick={() => setSelectedCrafts((prev) => toggleInList(prev, craft))}
+                    className={cn(
+                      "inline-flex items-center min-h-[44px] rounded border px-1.5 py-1 shrink-0 transition-colors",
+                      pressed
+                        ? "border-neutral-ink bg-neutral-sunken"
+                        : "border-transparent bg-transparent hover:bg-neutral-surface"
+                    )}
+                  >
+                    <CraftTag label={craft.toLowerCase()} thread={threadForCraft(craft)} />
+                  </button>
+                );
+              })}
+
+              {hasActiveFilters && (
                 <button
-                  key={chip.craft}
                   type="button"
-                  aria-pressed={pressed}
-                  onClick={() => setSelectedCrafts((prev) => toggleInList(prev, chip.craft))}
-                  className={cn(
-                    "inline-flex items-center min-h-[44px] rounded border px-1.5 py-1 shrink-0 transition-colors",
-                    pressed
-                      ? "border-neutral-ink bg-neutral-sunken"
-                      : "border-transparent bg-transparent hover:bg-neutral-surface"
-                  )}
+                  onClick={clearAllFilters}
+                  className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded border border-neutral-line-strong text-[13px] font-medium text-neutral-ink shrink-0"
                 >
-                  <CraftTag label={chip.label} thread={chip.thread} />
+                  <X size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Clear</span>
                 </button>
-              );
-            })}
+              )}
+            </div>
+          ) : null}
 
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={clearAllFilters}
-                className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded border border-neutral-line-strong text-[13px] font-medium text-neutral-ink shrink-0"
-              >
-                <X size={14} strokeWidth={1.75} aria-hidden="true" />
-                <span>Clear</span>
-              </button>
-            )}
-          </div>
-
-          {/* Live result summary when filters active */}
-          {hasActiveFilters && (
+          {hasActiveFilters && initialPieces.length > 0 && (
             <div
               role="status"
               aria-live="polite"
               className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-neutral-muted border-y border-neutral-line py-2"
             >
               <span className="tabular-nums">
-                Showing {filteredProducts.length} of {DEMO_PRODUCTS.length} sample pieces
+                Showing {filteredProducts.length} of {initialPieces.length} pieces
               </span>
               <button
                 type="button"
@@ -237,18 +269,36 @@ export function ShopClient() {
             </div>
           )}
 
-          {/* Product grid: 2 columns on mobile, 4 columns on desktop */}
-          {filteredProducts.length === 0 ? (
+          {status === "unavailable" ? (
+            <div className="border border-neutral-line rounded bg-neutral-surface p-8 text-center space-y-2">
+              <p className="text-base font-medium text-neutral-ink">
+                Storefront catalog is not available yet.
+              </p>
+            </div>
+          ) : status === "error" ? (
+            <div className="border border-status-na/30 rounded bg-status-na-tint p-8 text-center space-y-2 text-status-na">
+              <p className="text-base font-medium">
+                {errorMessage || "Could not load published pieces."}
+              </p>
+            </div>
+          ) : initialPieces.length === 0 ? (
+            <div className="border border-neutral-line rounded bg-neutral-surface p-8 text-center space-y-3">
+              <p className="text-base font-medium text-neutral-ink">No published pieces yet.</p>
+              <p className="text-sm text-neutral-muted">
+                Pieces appear here once an artisan approves and publishes them.
+              </p>
+            </div>
+          ) : filteredProducts.length === 0 ? (
             <div className="border border-neutral-line rounded bg-neutral-surface p-8 text-center space-y-3">
               <p className="text-base font-medium text-neutral-ink">
-                No sample pieces match these filters.
+                No pieces match these filters.
               </p>
               <button
                 type="button"
                 onClick={clearAllFilters}
                 className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded border border-neutral-line-strong bg-neutral-canvas text-sm font-medium text-neutral-ink hover:border-neutral-ink"
               >
-                Show all {DEMO_PRODUCTS.length} pieces
+                Show all {initialPieces.length} pieces
               </button>
             </div>
           ) : (
@@ -256,83 +306,94 @@ export function ShopClient() {
               aria-label="Catalogue"
               className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4"
             >
-              {filteredProducts.map((item) => (
-                <Link
-                  key={item.id}
-                  href={`/shop/${item.id}`}
-                  className="group block min-w-0 rounded border border-neutral-line bg-neutral-canvas hover:border-neutral-line-strong transition-colors"
-                >
-                  <article className="flex flex-col h-full">
-                    <div className="aspect-square w-full bg-neutral-surface border-b border-neutral-line flex flex-col items-center justify-center p-4 text-center">
-                      <span
-                        className="text-3xl font-medium text-neutral-muted select-none"
-                        aria-hidden="true"
-                      >
-                        {item.title.charAt(0)}
-                      </span>
-                      <span className="mt-1.5 text-[12px] text-neutral-muted">
-                        Photo placeholder
-                      </span>
-                    </div>
+              {filteredProducts.map((piece) => {
+                const title = piece.title ?? "Handmade piece";
+                const craft = getPublicCraft(piece);
+                const makerName = getPublicMakerName(piece);
+                const cluster = getPublicCluster(piece);
+                const photoUrl = getPublicPhotoUrl(piece);
 
-                    <div className="p-3 flex-1 flex flex-col justify-between gap-2.5">
-                      <div className="space-y-1.5">
-                        {/* Mobile: stacked name + bold price; Desktop: single row */}
-                        <div className="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-0.5 lg:gap-2">
-                          <h2 className="text-sm lg:text-[15px] font-semibold text-neutral-ink leading-snug group-hover:underline truncate">
-                            {item.title}
-                          </h2>
-                          <span className="text-sm lg:text-[15px] font-semibold text-neutral-ink tabular-nums shrink-0">
-                            {formatRupees(item.priceInr)}
+                return (
+                  <Link
+                    key={piece.id}
+                    href={`/shop/${encodeURIComponent(piece.id)}`}
+                    className="group block min-w-0 rounded border border-neutral-line bg-neutral-canvas hover:border-neutral-line-strong transition-colors"
+                  >
+                    <article className="flex flex-col h-full">
+                      <div className="aspect-square w-full bg-neutral-surface border-b border-neutral-line overflow-hidden flex flex-col items-center justify-center text-center">
+                        {photoUrl ? (
+                          <img
+                            src={photoUrl}
+                            alt={title}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span
+                            className="text-3xl font-medium text-neutral-muted select-none"
+                            aria-hidden="true"
+                          >
+                            {title.charAt(0).toUpperCase()}
                           </span>
+                        )}
+                      </div>
+
+                      <div className="p-3 flex-1 flex flex-col justify-between gap-2.5">
+                        <div className="space-y-1.5">
+                          <div className="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-0.5 lg:gap-2">
+                            <h2 className="text-sm lg:text-[15px] font-semibold text-neutral-ink leading-snug group-hover:underline truncate">
+                              {title}
+                            </h2>
+                            <span className="text-sm lg:text-[15px] font-semibold text-neutral-ink tabular-nums shrink-0">
+                              {formatOptionalRupees(piece.price_inr)}
+                            </span>
+                          </div>
+
+                          <p className="inline-flex items-center gap-1.5 text-[13px] text-neutral-muted min-w-0">
+                            <MapPin
+                              size={14}
+                              strokeWidth={1.75}
+                              className="lg:hidden shrink-0 text-neutral-muted"
+                              aria-hidden="true"
+                            />
+                            {piece.truth_lock_passed ? (
+                              <BadgeCheck
+                                size={15}
+                                strokeWidth={1.75}
+                                className="hidden lg:inline-block shrink-0 text-status-haan"
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                            <span className="truncate">
+                              {cluster ? `${makerName} · ${cluster}` : makerName}
+                            </span>
+                          </p>
                         </div>
 
-                        <p className="inline-flex items-center gap-1.5 text-[13px] text-neutral-muted min-w-0">
-                          <MapPin
-                            size={14}
-                            strokeWidth={1.75}
-                            className="lg:hidden shrink-0 text-neutral-muted"
-                            aria-hidden="true"
-                          />
-                          <BadgeCheck
-                            size={15}
-                            strokeWidth={1.75}
-                            className="hidden lg:inline-block shrink-0 text-status-haan"
-                            aria-hidden="true"
-                          />
-                          <span className="truncate">
-                            {item.makerName} · {item.clusterShort}
-                          </span>
-                        </p>
+                        <div className="hidden lg:block pt-1">
+                          <CraftTag label={craft.toLowerCase()} thread={threadForCraft(craft)} />
+                        </div>
                       </div>
-
-                      <div className="hidden lg:block pt-1">
-                        <CraftTag label={item.craft.toLowerCase()} thread={item.thread} />
-                      </div>
-                    </div>
-                  </article>
-                </Link>
-              ))}
+                    </article>
+                  </Link>
+                );
+              })}
             </section>
           )}
-
-          <p className="text-[13px] text-neutral-muted pt-1">Sample products · demo data</p>
         </div>
       </div>
 
-      {/* Anchor targets for desktop top nav links */}
       <div className="border-t border-neutral-line pt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
         <section id="makers" className="border border-neutral-line rounded bg-neutral-canvas p-5 space-y-2">
-          <h2 className="text-base font-semibold text-neutral-ink">Makers in this demo</h2>
+          <h2 className="text-base font-semibold text-neutral-ink">Direct from the maker</h2>
           <p className="text-sm text-neutral-body">
-            Six weavers and craftspeople across Pochampally, Birbhum, Dhaka-Tangail, Kutch, and
-            Patan. Every listing carries the maker&apos;s name, cluster, and voice card.
+            Every published piece carries the maker&apos;s name, cluster, and signed provenance
+            card so buyers know who wove it.
           </p>
           <Link
-            href="/story/ikat-dupatta"
+            href="/talk"
             className="inline-flex items-center min-h-[44px] text-sm font-medium text-thread-indigo-ink hover:underline"
           >
-            Open Lakshmi&apos;s Pochampally story card
+            Open artisan voice app
           </Link>
         </section>
 

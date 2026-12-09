@@ -10,7 +10,6 @@ export function StoreFooter() {
             <span lang="hi">हस्ताक्षर</span> · the maker&apos;s signature, carried all the way to the
             buyer.
           </p>
-          <p className="text-[13px] text-neutral-muted">Sample products · demo data</p>
         </div>
 
         <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
@@ -19,12 +18,6 @@ export function StoreFooter() {
             className="inline-flex items-center min-h-[44px] text-neutral-body hover:text-neutral-ink"
           >
             Shop
-          </Link>
-          <Link
-            href="/story/ikat-dupatta"
-            className="inline-flex items-center min-h-[44px] text-neutral-body hover:text-neutral-ink"
-          >
-            Story card
           </Link>
           <Link
             href="/inquiry"

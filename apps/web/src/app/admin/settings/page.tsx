@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { StatusPill } from "@/components/StatusPill";
+import { AdminSettingsClient } from "@/components/admin/AdminSettingsClient";
 
 export const metadata: Metadata = {
   title: "Settings",
@@ -30,14 +31,9 @@ export default function AdminSettingsPage() {
     <div lang="en" className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">Settings</h1>
-            <span className="inline-flex items-center px-2.5 py-1 rounded border border-neutral-line bg-neutral-sunken text-[13px] font-medium text-neutral-muted">
-              Demo data
-            </span>
-          </div>
+          <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">Settings</h1>
           <p className="text-sm text-neutral-muted">
-            Read-only guardrail configuration preview · invariants are enforced in FastAPI
+            Guardrail invariants enforced in FastAPI and operational tools
           </p>
         </div>
 
@@ -69,6 +65,8 @@ export default function AdminSettingsPage() {
           </div>
         ))}
       </section>
+
+      <AdminSettingsClient />
     </div>
   );
 }

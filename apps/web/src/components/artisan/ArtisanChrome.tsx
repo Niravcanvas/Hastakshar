@@ -3,16 +3,10 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CloudUpload, IndianRupee, Layers, Mic, User } from "lucide-react";
+import { CloudUpload, IndianRupee, Layers, Mic, User, Wifi, WifiOff } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
+import { useArtisanSession } from "@/components/artisan/ArtisanSessionContext";
 import { cn } from "@/lib/utils";
-
-const ARTISAN_TABS = [
-  { href: "/talk", labelHi: "बोलें", labelEn: "Talk", icon: Mic },
-  { href: "/pieces", labelHi: "टुकड़े", labelEn: "Pieces", icon: Layers },
-  { href: "/sales", labelHi: "बिक्री", labelEn: "Sales", icon: IndianRupee },
-  { href: "/profile", labelHi: "मैं", labelEn: "Profile", icon: User },
-] as const;
 
 const CHROMELESS_ROUTES = ["/talk/photos", "/talk/proposal"] as const;
 
@@ -24,15 +18,23 @@ function isChromelessRoute(pathname: string): boolean {
 
 export function ArtisanChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { strings, htmlLang, queueCount, online, flushQueueNow } = useArtisanSession();
+
+  const tabs = [
+    { href: "/talk", label: strings.tabTalk, icon: Mic },
+    { href: "/pieces", label: strings.tabPieces, icon: Layers },
+    { href: "/sales", label: strings.tabSales, icon: IndianRupee },
+    { href: "/profile", label: strings.tabProfile, icon: User },
+  ] as const;
 
   if (isChromelessRoute(pathname)) {
-    return <>{children}</>;
+    return <div lang={htmlLang}>{children}</div>;
   }
 
   return (
-    <div className="min-h-dvh flex flex-col bg-neutral-canvas text-neutral-body">
+    <div lang={htmlLang} className="min-h-dvh flex flex-col bg-neutral-canvas text-neutral-body">
       <a href="#main-content" className="skip-link visually-hidden">
-        Skip to main content
+        {strings.skipToContent}
       </a>
 
       <header className="sticky top-0 z-20 bg-neutral-canvas border-b border-neutral-line pt-safe">
@@ -45,10 +47,28 @@ export function ArtisanChrome({ children }: { children: ReactNode }) {
             <span>hastakshar</span>
           </Link>
 
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-neutral-line bg-neutral-sunken text-[13px] text-neutral-muted">
-            <CloudUpload size={16} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
-            <span>Saved on phone · will send</span>
-          </span>
+          {queueCount > 0 ? (
+            <button
+              type="button"
+              onClick={() => void flushQueueNow()}
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded border border-neutral-line-strong bg-neutral-sunken text-[13px] font-medium text-neutral-ink tabular-nums hover:border-neutral-ink"
+            >
+              <CloudUpload size={16} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+              <span>
+                {strings.savedOnPhone} ({queueCount})
+              </span>
+            </button>
+          ) : !online ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-neutral-line bg-neutral-sunken text-[13px] text-neutral-muted">
+              <WifiOff size={16} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+              <span>{strings.offlineMode}</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-neutral-line bg-neutral-surface text-[13px] text-neutral-muted">
+              <Wifi size={16} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+              <span>{strings.onlineReady}</span>
+            </span>
+          )}
         </div>
       </header>
 
@@ -65,7 +85,7 @@ export function ArtisanChrome({ children }: { children: ReactNode }) {
         className="fixed inset-x-0 bottom-0 z-20 bg-neutral-canvas border-t border-neutral-line pb-safe"
       >
         <ul className="w-full max-w-md mx-auto grid grid-cols-4">
-          {ARTISAN_TABS.map((tab) => {
+          {tabs.map((tab) => {
             const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
             const Icon = tab.icon;
             return (
@@ -74,19 +94,14 @@ export function ArtisanChrome({ children }: { children: ReactNode }) {
                   href={tab.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex flex-col items-center justify-center gap-0.5 min-h-[60px] px-2 py-1.5 font-medium transition-colors",
+                    "flex flex-col items-center justify-center gap-1 min-h-[60px] px-2 py-2 font-medium transition-colors",
                     active
                       ? "text-neutral-ink border-t-2 border-neutral-ink -mt-px"
                       : "text-neutral-muted hover:text-neutral-ink"
                   )}
                 >
                   <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
-                  <span lang="hi" className="text-[13px] leading-snug">
-                    {tab.labelHi}
-                  </span>
-                  <span className="text-[11px] font-normal text-neutral-muted leading-none">
-                    {tab.labelEn}
-                  </span>
+                  <span className="text-[13px] leading-snug">{tab.label}</span>
                 </Link>
               </li>
             );

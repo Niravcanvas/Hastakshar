@@ -27,7 +27,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         </div>
 
         <div className="border-t border-neutral-line px-5 py-4 text-[13px] text-neutral-muted">
-          Demo data · static preview
+          Admin console
         </div>
       </aside>
 
@@ -44,7 +44,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             </Link>
           </div>
           <span className="inline-flex items-center px-2.5 py-1 rounded border border-neutral-line bg-neutral-sunken text-[12px] font-medium text-neutral-muted">
-            Demo data
+            Admin
           </span>
         </header>
 

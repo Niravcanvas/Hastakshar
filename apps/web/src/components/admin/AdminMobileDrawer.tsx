@@ -49,7 +49,7 @@ export function AdminMobileDrawer() {
                 <BrandMark size={20} />
                 <span>hastakshar</span>
               </div>
-              <div className="text-[13px] text-neutral-muted">Demo console</div>
+              <div className="text-[13px] text-neutral-muted">Admin console</div>
             </div>
             <button
               type="button"
@@ -64,7 +64,7 @@ export function AdminMobileDrawer() {
             <AdminNav onNavigate={closeDrawer} />
           </div>
           <div className="border-t border-neutral-line px-5 py-4 text-[13px] text-neutral-muted">
-            Demo data · static preview
+            Admin console
           </div>
         </div>
       </dialog>

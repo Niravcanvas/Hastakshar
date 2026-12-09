@@ -9,6 +9,8 @@ export interface ProposalCardProps {
   evidence: string[];
   lang?: string;
   status?: ApprovalStatus;
+  statusLabel?: string;
+  promptText?: string;
   labels?: HaanNaLabels;
   onHaan?: () => void;
   onNa?: () => void;
@@ -22,6 +24,8 @@ export function ProposalCard({
   evidence,
   lang,
   status = "waiting",
+  statusLabel,
+  promptText = "Haan ya na?",
   labels,
   onHaan,
   onNa,
@@ -37,7 +41,7 @@ export function ProposalCard({
     >
       <div className="flex items-start justify-between gap-3">
         <h2 className="text-xl font-semibold text-neutral-ink leading-snug">{title}</h2>
-        <StatusPill status={status} />
+        <StatusPill status={status} label={statusLabel} lang={lang} />
       </div>
 
       <div
@@ -64,7 +68,9 @@ export function ProposalCard({
       )}
 
       <div className="pt-1">
-        <p className="text-sm font-medium text-neutral-muted mb-3">Haan ya na?</p>
+        <p lang={lang} className="text-sm font-medium text-neutral-muted mb-3">
+          {promptText}
+        </p>
         <HaanNaButtons
           labels={labels}
           onHaan={onHaan}

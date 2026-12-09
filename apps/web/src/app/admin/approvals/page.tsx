@@ -12,16 +12,11 @@ export default function ApprovalsLogPage() {
     <div lang="en" className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">
-              Approvals log
-            </h1>
-            <span className="inline-flex items-center px-2.5 py-1 rounded border border-neutral-line bg-neutral-sunken text-[13px] font-medium text-neutral-muted">
-              Demo data
-            </span>
-          </div>
+          <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">
+            Approvals log
+          </h1>
           <p className="text-sm text-neutral-muted">
-            Append-only spoken Haan/Na gate records · static demonstration data
+            Append-only spoken Haan/Na gate records
           </p>
         </div>
 
