@@ -1,0 +1,213 @@
+@import "tailwindcss";
+
+@theme {
+  /* Neutrals */
+  --color-neutral-canvas: #ffffff;
+  --color-neutral-surface: #faf9f8;
+  --color-neutral-sunken: #f3f2f0;
+  --color-neutral-line: #e4e3e0;
+  --color-neutral-line-strong: #cfcdca;
+  --color-neutral-muted: #77746f;
+  --color-neutral-body: #423f3b;
+  --color-neutral-ink: #100f0d;
+
+  /* Threads */
+  --color-thread-indigo-tint: #f3f5fe;
+  --color-thread-indigo-line: #d5dcff;
+  --color-thread-indigo-solid: #524ce3;
+  --color-thread-indigo-ink: #3e4292;
+
+  --color-thread-lac-tint: #f8f3ff;
+  --color-thread-lac-line: #e5d6f9;
+  --color-thread-lac-solid: #9554d2;
+  --color-thread-lac-ink: #5e3685;
+
+  --color-thread-rose-tint: #fef2f7;
+  --color-thread-rose-line: #fad1e1;
+  --color-thread-rose-solid: #d24e91;
+  --color-thread-rose-ink: #7e2754;
+
+  --color-thread-turmeric-tint: #faf5ea;
+  --color-thread-turmeric-line: #ecddb9;
+  --color-thread-turmeric-solid: #e8b616;
+  --color-thread-turmeric-ink: #614900;
+
+  --color-thread-neem-tint: #eaf9f9;
+  --color-thread-neem-line: #b8e9e8;
+  --color-thread-neem-solid: #009a9a;
+  --color-thread-neem-ink: #005959;
+
+  /* Status */
+  --color-status-haan: #05893e;
+  --color-status-haan-tint: #e8f9eb;
+  --color-status-na: #c9302d;
+  --color-status-na-tint: #fef0ee;
+
+  /* Radius (4px default) */
+  --radius: 4px;
+  --radius-xs: 4px;
+  --radius-sm: 4px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+
+  /* No shadows */
+  --shadow-2xs: none;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+  --shadow-xl: none;
+  --shadow-2xl: none;
+  --shadow-inner: none;
+}
+
+@theme inline {
+  --font-sans: var(--font-latin), var(--font-devanagari), var(--font-tamil), var(--font-bengali), "Inter", system-ui, sans-serif;
+}
+
+:root {
+  --safe-top: env(safe-area-inset-top);
+  --safe-bottom: env(safe-area-inset-bottom);
+  --safe-left: env(safe-area-inset-left);
+  --safe-right: env(safe-area-inset-right);
+}
+
+@layer base {
+  html {
+    background-color: var(--color-neutral-canvas);
+    color: var(--color-neutral-body);
+    color-scheme: light;
+  }
+
+  body {
+    background-color: var(--color-neutral-canvas);
+    color: var(--color-neutral-body);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--color-neutral-ink);
+    color: var(--color-neutral-canvas);
+  }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-thread-indigo-solid);
+    outline-offset: 2px;
+  }
+
+  @media (forced-colors: active) {
+    :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+      outline: 2px solid Highlight;
+    }
+  }
+
+  /* Indic scripts: +1px font-size and line-height 1.6 to optically match Latin */
+  :where(
+    [lang^="hi"],
+    [lang^="ta"],
+    [lang^="bn"],
+    [lang^="te"],
+    [lang^="or"],
+    [lang^="gu"],
+    [lang^="kn"],
+    [lang^="ml"],
+    [lang^="pa"],
+    [lang^="mr"]
+  ):not(html) {
+    --text-xs: calc(0.75rem + 1px);
+    --text-sm: calc(0.875rem + 1px);
+    --text-base: calc(1rem + 1px);
+    --text-lg: calc(1.125rem + 1px);
+    --text-xl: calc(1.25rem + 1px);
+    --text-2xl: calc(1.5rem + 1px);
+    --text-3xl: calc(1.875rem + 1px);
+    --text-4xl: calc(2.25rem + 1px);
+    --text-xs--line-height: 1.6;
+    --text-sm--line-height: 1.6;
+    --text-base--line-height: 1.6;
+    --text-lg--line-height: 1.6;
+    --text-xl--line-height: 1.6;
+    --text-2xl--line-height: 1.6;
+    --text-3xl--line-height: 1.6;
+    --text-4xl--line-height: 1.6;
+    font-size: calc(1em + 1px);
+    line-height: 1.6;
+  }
+
+  :where(
+    [lang^="hi"],
+    [lang^="ta"],
+    [lang^="bn"],
+    [lang^="te"],
+    [lang^="or"],
+    [lang^="gu"],
+    [lang^="kn"],
+    [lang^="ml"],
+    [lang^="pa"],
+    [lang^="mr"]
+  ):not(html)
+    :where(
+      [lang^="hi"],
+      [lang^="ta"],
+      [lang^="bn"],
+      [lang^="te"],
+      [lang^="or"],
+      [lang^="gu"],
+      [lang^="kn"],
+      [lang^="ml"],
+      [lang^="pa"],
+      [lang^="mr"]
+    ) {
+    font-size: 1em;
+  }
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 60;
+  background-color: var(--color-neutral-ink);
+  color: var(--color-neutral-canvas);
+  padding: 0.75rem 1rem;
+  border-radius: 4px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.pt-safe { padding-top: var(--safe-top); }
+.pb-safe { padding-bottom: var(--safe-bottom); }
+.pl-safe { padding-left: var(--safe-left); }
+.pr-safe { padding-right: var(--safe-right); }
+.px-safe { padding-left: var(--safe-left); padding-right: var(--safe-right); }
+
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

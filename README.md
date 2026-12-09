@@ -1,0 +1,38 @@
+# Hastakshar (हस्ताक्षर)
+
+**Hastakshar** is a voice-first team of AI agents that works *for* an artisan: it lists, prices, tells the story of, and sells their work, and never commits to anything without the artisan's spoken **"haan"**.
+*The maker's signature, carried all the way to the buyer.*
+
+> **Note:** This repository is a **hackathon prototype** under active construction. External integrations that are not yet connected to live networks (such as the ONDC Beckn sandbox / mock BPP and local demo channels) are explicitly labelled as mocks.
+
+## Quick start
+
+```bash
+cp .env.example .env
+make up
+make migrate
+make seed
+make verify
+```
+
+- API health check: `http://localhost:8000/healthz`
+- Web app: `http://localhost:3000`
+- MinIO console: `http://localhost:9001`
+
+## Repository layout
+
+```text
+├── Makefile                  # up, down, migrate, seed, dev, test, verify
+├── compose.yaml              # db (pgvector), redis, minio (+ bucket init), api, web
+├── .env.example              # Environment template (no secrets)
+├── infra/                    # Multi-stage Dockerfiles for api and web
+├── apps/
+│   ├── api/                  # FastAPI backend, migrations, domain/agent skeletons, tests
+│   └── web/                  # Next.js frontend (artisan PWA, buyer storefront, story, admin)
+├── docs/                     # Product context, architecture, decisions, brand
+└── research/                 # Market and technology research
+```
+
+## Documentation
+
+- [docs/](docs/) — [Context](docs/CONTEXT.md), [Architecture](docs/ARCHITECTURE.md), [Decisions](docs/DECISIONS.md), [Brand](docs/BRAND.md), [Survey](docs/SURVEY.md)
