@@ -34,3 +34,7 @@ Do it with code so it stays crisp, accessible text and tiny:
 - [ ] Owner or a teammate provides 3 to 5 real crayon sketches as style reference (optional but recommended).
 - [ ] Generate the illustration set in the Figma file (Logo and Design system pages) with the Figma generator, curate, export to `apps/web/public/illustrations/`.
 - [ ] Update `docs/BRAND.md` and Figma Design system page once approved.
+
+## Done (2026-12-10)
+
+Built without any service or API: `tools/brand/crayon.py` writes the 20 illustrations and two wordmarks as plain vector paths (crayon grain is geometry, not SVG filters). This replaces the API options and the filter-based wordmark above. Not yet used by any screen.

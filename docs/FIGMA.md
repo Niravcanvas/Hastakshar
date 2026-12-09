@@ -34,3 +34,7 @@ Built 2026-12-09. Pages carry no numbers; four pages only.
 ## Layout rule
 
 Pages are laid out left to right, in columns, so a laptop screen shows content without scrolling down. The Design system page holds Brand, Icons, Components and Logo (forms, app icon, colour versions, clear space, animation storyboard). Logo assets: `apps/web/public/brand/` (mark, ink, white, app icons, animated mark).
+
+## Illustration page
+
+Page `Illustration` (frame `41:538`): the crayon wordmark (ink and thread colours) and the 20 decorative illustrations, imported from `apps/web/public/` as editable vectors. Regenerate with `python3 tools/brand/crayon.py`, then re-upload.
