@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
-import { ArrowLeft, BadgeCheck, MapPin, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, CheckCircle2, Clock, Lock } from "lucide-react";
 import { LinkButton } from "@/components/Button";
 import { StateArt } from "@/components/StateArt";
-import { StatusPill } from "@/components/StatusPill";
-import { PieceBuyPanel } from "@/components/store/PieceBuyPanel";
-import { StoryVoiceBox } from "@/components/store/StoryVoiceBox";
+import { PieceGallery } from "@/components/store/PieceGallery";
 import { ApiError, getPublicPiece, type PublicPiece } from "@/lib/api";
 import { formatOptionalRupees } from "@/lib/format";
 import {
   getPublicCluster,
   getPublicCraft,
   getPublicMakerName,
-  getPublicPhotoUrl,
+  getPublicPhotoUrls,
 } from "@/lib/publicPiece";
 import { cn } from "@/lib/utils";
 
@@ -47,7 +46,7 @@ export default async function BuyerPiecePage({ params }: PageProps) {
 
   if (!product) {
     return (
-      <div lang="en" className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-10 py-10 space-y-6">
+      <div lang="en" className="max-w-3xl mx-auto px-5 lg:px-10 py-10 space-y-6">
         <LinkButton href="/shop" variant="secondary">
           <ArrowLeft size={20} strokeWidth={1.75} aria-hidden="true" />
           <span>Back to shop</span>
@@ -85,93 +84,105 @@ export default async function BuyerPiecePage({ params }: PageProps) {
   const craft = getPublicCraft(product);
   const makerName = getPublicMakerName(product);
   const cluster = getPublicCluster(product);
-  const photoUrl = getPublicPhotoUrl(product);
-  const materialNote =
-    typeof product.attributes.material === "string" ? product.attributes.material : null;
+  const photoUrls = getPublicPhotoUrls(product);
+  const quote = product.story_en?.trim() || product.story_native?.trim() || null;
 
   return (
-    <div lang="en" className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-10 py-8 lg:py-10 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <LinkButton href="/shop" variant="secondary">
-          <ArrowLeft size={20} strokeWidth={1.75} aria-hidden="true" />
-          <span>Back to shop</span>
-        </LinkButton>
-        <span className="inline-flex items-center px-2.5 py-1 rounded border border-neutral-line bg-neutral-sunken text-[13px] font-medium text-neutral-muted">
-          Test mode checkout
-        </span>
-      </div>
+    <div lang="en" className="max-w-[1160px] mx-auto px-5 lg:px-10 py-6 lg:py-10 space-y-6">
+      <nav aria-label="Breadcrumb" className="text-[13px] text-neutral-muted flex flex-wrap items-center gap-1.5">
+        <Link href="/shop" className="hover:text-neutral-ink hover:underline">
+          Shop
+        </Link>
+        <span aria-hidden="true">/</span>
+        <span>{craft}</span>
+        <span aria-hidden="true">/</span>
+        <span className="text-neutral-ink">{title}</span>
+      </nav>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
-        <div className="aspect-square rounded border border-neutral-line bg-neutral-surface overflow-hidden flex flex-col items-center justify-center text-center">
-          {photoUrl ? (
-            <img src={photoUrl} alt={title} className="w-full h-full object-cover" />
-          ) : (
-            <div className="p-8 flex flex-col items-center">
-              <span className="text-5xl font-medium text-neutral-muted select-none" aria-hidden="true">
-                {title.charAt(0).toUpperCase()}
-              </span>
-              <span className="mt-3 text-sm text-neutral-muted">No photo available</span>
-            </div>
-          )}
-        </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12 items-start">
+        <PieceGallery photoUrls={photoUrls} title={title} />
 
-        <div className="space-y-6">
-          <header className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusPill
-                status={product.truth_lock_passed ? "haan" : "waiting"}
-                label={product.truth_lock_passed ? "Verified handmade" : "Verification pending"}
-              />
-            </div>
+        <div className="space-y-5">
+          <header className="space-y-2.5">
             <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">{title}</h1>
-            <p className="inline-flex items-center gap-1.5 text-base text-neutral-muted">
-              <MapPin size={16} strokeWidth={1.75} aria-hidden="true" />
-              <span>
-                <strong className="text-neutral-ink font-medium">{makerName}</strong>
-                {cluster ? ` · ${cluster}` : ""} · {craft}
-              </span>
-            </p>
-            <p className="text-2xl font-semibold text-neutral-ink tabular-nums">
+            <p className="text-xl font-semibold text-neutral-ink tabular-nums">
               {formatOptionalRupees(product.price_inr)}
             </p>
-            {materialNote ? <p className="text-sm text-neutral-body">{materialNote}</p> : null}
+            <p className="inline-flex items-center gap-2 text-[13px] text-neutral-body">
+              {product.truth_lock_passed ? (
+                <CheckCircle2 size={16} strokeWidth={1.75} className="text-status-haan shrink-0" aria-hidden="true" />
+              ) : (
+                <Clock size={16} strokeWidth={1.75} className="text-neutral-muted shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {product.truth_lock_passed ? "Signed record" : "Verification pending"} · {makerName}
+                {cluster ? `, ${cluster}` : ""}
+              </span>
+            </p>
           </header>
 
-          <StoryVoiceBox
-            headline="In the maker's own words"
-            storyText={product.story_native ?? product.story_en}
-            storyLang={product.maker?.locale ?? "en-IN"}
-            makerName={makerName}
-          />
+          {quote ? (
+            <p className="text-base text-neutral-body leading-relaxed">
+              &ldquo;{quote}&rdquo;
+            </p>
+          ) : null}
 
-          <section aria-label="Verified evidence" className="border-y border-neutral-line py-4 space-y-2.5">
-            <h2 className="text-base font-semibold text-neutral-ink inline-flex items-center gap-2">
-              <ShieldCheck size={18} strokeWidth={1.75} className="text-status-haan" aria-hidden="true" />
-              <span>Truth-Lock evidence</span>
-            </h2>
+          <div className="space-y-3 pt-1">
+            <LinkButton
+              href={`/shop/${encodeURIComponent(product.id)}/checkout`}
+              variant="primary"
+              fullWidth
+            >
+              Buy this piece
+            </LinkButton>
+
+            <LinkButton
+              href={`/inquiry?piece_id=${encodeURIComponent(product.id)}`}
+              variant="secondary"
+              fullWidth
+            >
+              Ask for a bulk order
+            </LinkButton>
+
+            <p className="inline-flex items-center gap-2 text-[13px] text-neutral-muted pt-0.5">
+              <Lock size={14} strokeWidth={1.75} aria-hidden="true" />
+              <span>Test mode: no real money is charged</span>
+            </p>
+          </div>
+
+          <section aria-label="What is verified" className="pt-2 space-y-2">
+            <h2 className="text-base font-semibold text-neutral-ink">What is verified</h2>
             {product.claims.length === 0 ? (
-              <p className="text-sm text-neutral-muted">No verified claims recorded yet.</p>
+              <p className="text-sm text-neutral-muted border-t border-neutral-line pt-3">
+                No verified claims recorded yet.
+              </p>
             ) : (
-              <ul className="space-y-2 text-sm text-neutral-body">
+              <dl className="divide-y divide-neutral-line border-t border-b border-neutral-line">
                 {product.claims.map((claim) => (
-                  <li key={`${claim.attribute}-${claim.value}`} className="flex items-start gap-2">
-                    <BadgeCheck
-                      size={18}
-                      strokeWidth={1.75}
-                      className="shrink-0 mt-0.5 text-status-haan"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {claim.attribute}: {claim.value}
-                      {claim.evidence.length > 0 ? ` (${claim.evidence.join(", ")})` : ""}
-                    </span>
-                  </li>
+                  <div
+                    key={`${claim.attribute}-${claim.value}`}
+                    className="py-3 flex items-baseline justify-between gap-4 text-sm"
+                  >
+                    <dt className="text-neutral-muted shrink-0">{claim.attribute}</dt>
+                    <dd className="text-neutral-ink font-medium text-right">
+                      {claim.value}
+                      {claim.evidence.length > 0 ? ` · ${claim.evidence.join(", ")}` : ""}
+                    </dd>
+                  </div>
                 ))}
-              </ul>
+              </dl>
             )}
           </section>
 
-          <PieceBuyPanel product={product} />
+          <div className="pt-1">
+            <LinkButton
+              href={`/story/${encodeURIComponent(product.id)}`}
+              variant="secondary"
+              fullWidth
+            >
+              Read the maker&apos;s story
+            </LinkButton>
+          </div>
         </div>
       </div>
     </div>

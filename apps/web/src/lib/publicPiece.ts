@@ -30,3 +30,18 @@ export function getPublicCraft(piece: PublicPiece, maker?: PublicMaker | null): 
 export function getPublicPhotoUrl(piece: PublicPiece): string | null {
   return piece.photo_urls?.[0] ?? piece.photos[0]?.url ?? null;
 }
+
+export function getPublicPhotoUrls(piece: PublicPiece): string[] {
+  const urls: string[] = [];
+  if (piece.photo_urls) {
+    for (const u of piece.photo_urls) {
+      if (u && !urls.includes(u)) urls.push(u);
+    }
+  }
+  for (const photo of piece.photos) {
+    if (photo.url && !urls.includes(photo.url)) {
+      urls.push(photo.url);
+    }
+  }
+  return urls;
+}
