@@ -57,19 +57,33 @@ All use the session token. Spoken replies come from `POST /turn`; the frame text
 
 ## Admin (1440, admin phones only)
 
+The admin reads everything and decides nothing: no screen approves, prices, publishes or accepts for a maker. The only writes are the comparables import, the wage table and showing fixtures. Sidebar: `Web/Admin sidebar` `67:1315`. Bars are plain rectangles in `thread/indigo/solid`.
+
 | Frame | Id | Route | API | Backend |
 | --- | --- | --- | --- | --- |
-| C1 Overview | `4:906` | `/admin` | `GET /admin/overview` | built |
-| C2 Approvals log | `65:2144` | `/admin/approvals` | `GET /admin/approvals` | built |
-| C3 Artisans | `65:2210` | `/admin/artisans` | `GET /admin/artisans` | built |
-| C4 Comparables | `65:2264` | `/admin/comparables` | `POST /admin/comparables/import` | built; page missing. Add a nav item |
-| C5 Agent trace | `65:2308` | `/admin/agent-trace` | `GET /admin/agent-trace` | built |
+| C1 Dashboard | `67:1430` | `/admin` | `GET /admin/overview` | counters and median exist; stages, waiting list, attention, step times, commerce are new |
+| C2 Artisans | `67:1661` | `/admin/artisans` | `GET /admin/artisans` | built; search, filters, piece counts new |
+| C3 Artisan detail | `67:1832` | `/admin/artisans/[id]` | `GET /admin/artisans/{id}` | new |
+| C4 Pieces | `67:2033` | `/admin/pieces` | `GET /admin/pieces` | new |
+| C5 Piece detail | `67:2208` | `/admin/pieces/[id]` | `GET /admin/pieces/{id}` | new |
+| C6 Truth-Lock | `67:2404` | `/admin/truth-lock` | `GET /admin/claims?evidence=none` | new |
+| C7 Provenance | `67:2560` | `/admin/provenance` | `GET /admin/provenance` | new; nothing records scans yet |
+| C8 Orders | `67:2745` | `/admin/orders` | `GET /admin/orders` | new; orders arrive in M4 |
+| C9 Bulk requests | `67:2913` | `/admin/inquiries` | `GET /admin/inquiries` | new; requests arrive in M4 |
+| C10 Comparables | `67:3098` | `/admin/comparables` | `POST /admin/comparables/import`, `GET /admin/comparables` | import built; list and coverage new |
+| C11 Wage table | `67:3287` | `/admin/wages` | `GET`, `PUT /admin/wages` | new; table exists, nothing reads it yet |
+| C12 Approvals log | `67:3445` | `/admin/approvals` | `GET /admin/approvals` | built; filters and search new |
+| C13 Agent trace | `67:3636` | `/admin/agent-trace` | `GET /admin/agent-trace` | built; recent-turns list new |
+| C14 Health | `67:3837` | `/admin/health` | `GET /readyz` | database, Redis, storage only; providers and fallbacks new |
+| C15 Settings | `67:4013` | `/admin/settings` | `GET /admin/settings` | new; never returns keys |
 | C6 Not allowed | `65:2369` | any `/admin` route on 403 | | |
+
+Every new endpoint goes into `API.md` first. Lists show masked phones and no transcripts, except the approval detail, which shows what was read out and what the maker answered.
 
 ## Changes to the current web app
 
 1. `/` becomes the landing page; the language picker moves into `/signin`.
-2. New routes: `/verify`, `/shop/[id]/checkout`, `/onboarding`, `/admin/comparables`, `/admin/agent-trace`.
+2. New routes: `/verify`, `/shop/[id]/checkout`, `/onboarding`, and the admin routes above that the app does not have yet.
 3. Drop the shopping bag: checkout is one piece at a time, as the API is.
 
 ## Gaps to close before these screens are complete
