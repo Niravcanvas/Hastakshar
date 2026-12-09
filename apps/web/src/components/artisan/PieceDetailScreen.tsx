@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, BadgeCheck, Camera, QrCode } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, ChevronRight, Image as ImageIcon, QrCode } from "lucide-react";
 import { Button, LinkButton } from "@/components/Button";
 import { ProposalCard } from "@/components/ProposalCard";
 import { StatusPill } from "@/components/StatusPill";
@@ -24,7 +25,7 @@ export function PieceDetailScreen({ pieceId }: { pieceId: string }) {
   const { artisan, strings, htmlLang } = useArtisanSession();
   const [piece, setPiece] = useState<Piece | null>(null);
   const [pendingProposal, setPendingProposal] = useState<Proposal | null>(null);
-  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
+  const [heroPhotoUrl, setHeroPhotoUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
@@ -43,22 +44,21 @@ export function PieceDetailScreen({ pieceId }: { pieceId: string }) {
       setUnavailable(false);
       setErrorMsg(null);
 
-      const urlEntries: Record<string, string> = {};
-      await Promise.all(
-        loadedPiece.photos.map(async (photo) => {
-          if (photo.url) {
-            urlEntries[photo.key] = photo.url;
-            return;
-          }
+      const firstPhoto = loadedPiece.photos[0];
+      if (firstPhoto) {
+        if (firstPhoto.url) {
+          setHeroPhotoUrl(firstPhoto.url);
+        } else {
           try {
-            const signed = await getPhotoSignedUrl(loadedPiece.id, photo.key);
-            urlEntries[photo.key] = signed.url;
+            const signed = await getPhotoSignedUrl(loadedPiece.id, firstPhoto.key);
+            setHeroPhotoUrl(signed.url);
           } catch {
-            // Skip signed URL on transient failure.
+            setHeroPhotoUrl(null);
           }
-        })
-      );
-      setPhotoUrls(urlEntries);
+        }
+      } else {
+        setHeroPhotoUrl(null);
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
         setNotFound(true);
@@ -180,149 +180,84 @@ export function PieceDetailScreen({ pieceId }: { pieceId: string }) {
     );
   }
 
-  const craftAttr =
-    typeof piece.attributes.craft === "string"
-      ? piece.attributes.craft
-      : artisan?.craft ?? null;
+  const encodedId = encodeURIComponent(piece.id);
+  const title = piece.title ?? strings.untitledPiece;
+  const hasStory = Boolean(piece.story_native || piece.story_en);
 
   return (
-    <div lang={htmlLang} className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <LinkButton href="/pieces" variant="secondary">
-          <ArrowLeft size={20} strokeWidth={1.75} aria-hidden="true" />
-          <span>{strings.backToPieces}</span>
-        </LinkButton>
-        <div className="flex items-center gap-2">
-          <LinkButton href={`/talk/photos?piece=${encodeURIComponent(piece.id)}`} variant="secondary">
-            <Camera size={18} strokeWidth={1.75} aria-hidden="true" />
-            <span>{strings.photoLabel}</span>
-          </LinkButton>
-          <LinkButton href={`/talk?piece=${encodeURIComponent(piece.id)}`} variant="primary">
-            <span>{strings.speakLabel}</span>
-          </LinkButton>
-        </div>
+    <div lang={htmlLang} className="space-y-5">
+      <div className="aspect-[16/10] w-full rounded border border-neutral-line bg-neutral-surface overflow-hidden flex flex-col items-center justify-center gap-2 text-neutral-muted">
+        {heroPhotoUrl ? (
+          <img src={heroPhotoUrl} alt={title} className="w-full h-full object-cover" />
+        ) : (
+          <>
+            <ImageIcon size={32} strokeWidth={1.5} aria-hidden="true" />
+            <span className="text-sm">{strings.yourPhotoLabel}</span>
+          </>
+        )}
       </div>
 
-      <header className="space-y-3 border border-neutral-line rounded p-5 bg-neutral-canvas">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm text-neutral-muted">{craftAttr}</span>
-          <StatusPill
-            status={pendingProposal ? "waiting" : piece.truth_lock_passed ? "haan" : "waiting"}
-            label={pendingProposal ? strings.waitingAnswer : piece.stage}
-            lang={htmlLang}
-          />
-        </div>
-        <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">
-          {piece.title ?? strings.untitledPiece}
-        </h1>
-        <p className="text-sm text-neutral-muted font-mono">{piece.id}</p>
-
-        <dl className="grid grid-cols-2 gap-3 pt-2 border-t border-neutral-line tabular-nums">
-          <div>
-            <dt className="text-[13px] text-neutral-muted">{strings.costFloor}</dt>
-            <dd className="text-xl font-semibold text-neutral-ink">
-              {formatOptionalRupees(piece.cost_floor_inr)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-[13px] text-neutral-muted">{strings.priceLabel}</dt>
-            <dd className="text-xl font-semibold text-neutral-ink">
-              {formatOptionalRupees(piece.price_inr)}
-            </dd>
-          </div>
-        </dl>
-
-        <div className="pt-2 border-t border-neutral-line text-sm text-neutral-muted tabular-nums">
-          <span>{strings.marketBand}: </span>
-          {piece.market_band ? (
-            <span className="font-medium text-neutral-ink">
-              {formatOptionalRupees(piece.market_band.min)} –{" "}
-              {formatOptionalRupees(piece.market_band.p90)} ({piece.market_band.n})
-            </span>
-          ) : (
-            <span>{strings.noBandAvailable}</span>
-          )}
-        </div>
+      <header className="space-y-2">
+        <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">{title}</h1>
+        <StatusPill
+          status={pendingProposal ? "waiting" : piece.truth_lock_passed ? "haan" : "waiting"}
+          label={pendingProposal ? strings.waitingAnswer : piece.stage}
+          lang={htmlLang}
+        />
       </header>
 
-      {piece.photos.length > 0 ? (
-        <section aria-label={strings.photosLabel} className="space-y-2">
-          <h2 className="text-sm font-medium text-neutral-muted">{strings.photosLabel}</h2>
-          <ul className="grid grid-cols-3 gap-2">
-            {piece.photos.map((photo, index) => {
-              const url = photoUrls[photo.key];
-              return (
-                <li
-                  key={photo.key}
-                  className="aspect-square rounded border border-neutral-line bg-neutral-surface overflow-hidden flex items-center justify-center"
-                >
-                  {url ? (
-                    <img
-                      src={url}
-                      alt={`${piece.title ?? strings.untitledPiece} ${index + 1}`}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <span className="text-xs text-neutral-muted font-mono">#{index + 1}</span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
+      <div className="divide-y divide-neutral-line border-t border-b border-neutral-line">
+        <Link
+          href={`/pieces/${encodedId}/photos`}
+          className="flex items-center justify-between gap-3 py-3.5 min-h-[52px] hover:bg-neutral-surface -mx-4 px-4 transition-colors"
+        >
+          <span className="text-base text-neutral-muted">{strings.photosLabel}</span>
+          <span className="inline-flex items-center gap-2 text-base font-medium text-neutral-ink tabular-nums">
+            <span>{piece.photos.length}</span>
+            <ChevronRight size={18} strokeWidth={1.75} className="text-neutral-muted" aria-hidden="true" />
+          </span>
+        </Link>
 
-      <section aria-label={strings.onlyWhatsTrue} className="border border-neutral-line rounded p-5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xl font-semibold text-neutral-ink">{strings.onlyWhatsTrue}</h2>
-          <StatusPill
-            status={piece.truth_lock_passed ? "haan" : "waiting"}
-            label={piece.truth_lock_passed ? strings.truthLockVerified : strings.truthLockIncomplete}
-            lang={htmlLang}
-          />
+        <Link
+          href={`/pieces/${encodedId}/story`}
+          className="flex items-center justify-between gap-3 py-3.5 min-h-[52px] hover:bg-neutral-surface -mx-4 px-4 transition-colors"
+        >
+          <span className="text-base text-neutral-muted">{strings.storyLabel}</span>
+          <span className="inline-flex items-center gap-2 text-base font-medium text-neutral-ink">
+            <span>{hasStory ? strings.readyLabel : strings.notSetYet}</span>
+            <ChevronRight size={18} strokeWidth={1.75} className="text-neutral-muted" aria-hidden="true" />
+          </span>
+        </Link>
+
+        {piece.claims.map((claim) => (
+          <div
+            key={`${claim.attribute}-${claim.value}`}
+            className="flex items-baseline justify-between gap-4 py-3.5"
+          >
+            <span className="text-base text-neutral-muted">{claim.attribute}</span>
+            <span className="text-base font-medium text-neutral-ink text-right">
+              {claim.value}
+              {claim.evidence.length > 0 ? ` · ${claim.evidence[0]}` : ""}
+            </span>
+          </div>
+        ))}
+
+        <div className="flex items-baseline justify-between gap-4 py-3.5">
+          <span className="text-base text-neutral-muted">{strings.costFloor}</span>
+          <span className="text-base font-semibold text-neutral-ink tabular-nums">
+            {formatOptionalRupees(piece.cost_floor_inr)}
+          </span>
         </div>
 
-        {piece.claims.length === 0 ? (
-          <p className="text-base text-neutral-muted">{strings.noClaimsYet}</p>
-        ) : (
-          <ul className="space-y-2.5 text-base">
-            {piece.claims.map((claim) => (
-              <li key={`${claim.attribute}-${claim.value}`} className="flex items-start gap-2">
-                <BadgeCheck
-                  size={20}
-                  strokeWidth={1.75}
-                  className="shrink-0 mt-0.5 text-status-haan"
-                  aria-hidden="true"
-                />
-                <span>
-                  <strong className="font-medium text-neutral-ink">{claim.attribute}:</strong>{" "}
-                  {claim.value}
-                  {claim.evidence.length > 0 ? (
-                    <span className="text-sm text-neutral-muted"> ({claim.evidence.join(", ")})</span>
-                  ) : null}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {piece.story_native || piece.story_en ? (
-        <section className="border border-neutral-line rounded p-5 space-y-2">
-          {piece.story_native ? (
-            <p className="text-lg text-neutral-ink">{piece.story_native}</p>
-          ) : null}
-          {piece.story_en && piece.story_en !== piece.story_native ? (
-            <p lang="en" className="text-sm text-neutral-muted">
-              {piece.story_en}
-            </p>
-          ) : null}
-        </section>
-      ) : (
-        <section className="border border-neutral-line rounded p-4 bg-neutral-surface">
-          <p className="text-base text-neutral-muted">{strings.noStoryYet}</p>
-        </section>
-      )}
+        <div className="flex items-baseline justify-between gap-4 py-3.5">
+          <span className="text-base text-neutral-muted">
+            {piece.price_inr ? strings.priceLabel : strings.suggestedPrice}
+          </span>
+          <span className="text-base font-semibold text-neutral-ink tabular-nums">
+            {formatOptionalRupees(piece.price_inr)}
+          </span>
+        </div>
+      </div>
 
       {pendingProposal ? (
         <ProposalCard
@@ -333,7 +268,12 @@ export function PieceDetailScreen({ pieceId }: { pieceId: string }) {
           status="waiting"
           statusLabel={strings.waitingAnswer}
           promptText={strings.haanYaNa}
-          labels={{ haan: strings.haan, na: strings.na }}
+          labels={{
+            haan: strings.haan,
+            na: strings.na,
+            haanSub: strings.haanSub,
+            naSub: strings.naSub,
+          }}
           onHaan={() => void handleProposalDecision("HAAN")}
           onNa={() => void handleProposalDecision("NA")}
           disabled={submittingDecision}
@@ -346,12 +286,18 @@ export function PieceDetailScreen({ pieceId }: { pieceId: string }) {
         </p>
       ) : null}
 
-      {piece.stage === "PUBLISHED" || piece.stage === "SOLD" ? (
-        <LinkButton href={`/story/${encodeURIComponent(piece.id)}`} variant="secondary" fullWidth>
-          <QrCode size={20} strokeWidth={1.75} aria-hidden="true" />
-          <span>{strings.previewStoryCard}</span>
+      <div className="space-y-3 pt-1">
+        <LinkButton href={`/talk?piece=${encodedId}`} variant="primary" fullWidth className="min-h-[56px]">
+          {strings.talkAboutThisBtn}
         </LinkButton>
-      ) : null}
+
+        {piece.stage === "PUBLISHED" || piece.stage === "SOLD" ? (
+          <LinkButton href={`/story/${encodedId}`} variant="secondary" fullWidth>
+            <QrCode size={20} strokeWidth={1.75} aria-hidden="true" />
+            <span>{strings.previewStoryCard}</span>
+          </LinkButton>
+        ) : null}
+      </div>
     </div>
   );
 }

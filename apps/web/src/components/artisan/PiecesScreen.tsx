@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { BadgeCheck, ChevronRight, Clock, Mic, Package, Pencil, Plus } from "lucide-react";
+import {
+  BadgeCheck,
+  ChevronRight,
+  Clock,
+  Image as ImageIcon,
+  Package,
+  Pencil,
+  Plus,
+} from "lucide-react";
 import { Button, LinkButton } from "@/components/Button";
 import { StateArt } from "@/components/StateArt";
 import { useArtisanSession } from "@/components/artisan/ArtisanSessionContext";
@@ -126,19 +134,19 @@ export function PiecesScreen() {
   return (
     <div lang={htmlLang} className="space-y-6">
       <header className="flex items-center justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">
-            {strings.myPiecesTitle}
-          </h1>
-        </div>
+        <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">
+          {strings.myPiecesTitle}
+        </h1>
 
-        <Link
-          href="/talk/photos"
-          className="inline-flex items-center justify-center gap-1.5 min-h-[48px] min-w-[48px] px-3.5 rounded bg-neutral-ink text-neutral-canvas border border-neutral-ink hover:bg-neutral-body text-sm font-medium transition-colors shrink-0"
-        >
-          <Plus size={20} strokeWidth={1.75} aria-hidden="true" />
-          <span>{strings.newPieceBtn}</span>
-        </Link>
+        {pieces.length > 0 ? (
+          <Link
+            href="/talk/photos"
+            aria-label={strings.newPieceBtn}
+            className="inline-flex items-center justify-center min-h-[48px] min-w-[48px] rounded border border-neutral-line-strong bg-neutral-canvas text-neutral-ink hover:border-neutral-ink hover:bg-neutral-surface transition-colors shrink-0"
+          >
+            <Plus size={20} strokeWidth={1.75} aria-hidden="true" />
+          </Link>
+        ) : null}
       </header>
 
       {loading ? (
@@ -160,19 +168,13 @@ export function PiecesScreen() {
           </Button>
         </div>
       ) : pieces.length === 0 ? (
-        <div className="border border-neutral-line rounded bg-neutral-surface p-6 space-y-4 text-center">
+        /* A15: No pieces yet */
+        <div className="py-6 space-y-5 text-center">
           <StateArt name="unboxing" />
-          <p className="text-lg text-neutral-ink">{strings.piecesEmpty}</p>
-          <div className="flex flex-col sm:flex-row gap-3">
-            <LinkButton href="/talk" variant="primary" fullWidth>
-              <Mic size={18} strokeWidth={1.75} aria-hidden="true" />
-              <span>{strings.tabTalk}</span>
-            </LinkButton>
-            <LinkButton href="/talk/photos" variant="secondary" fullWidth>
-              <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
-              <span>{strings.addPhotos}</span>
-            </LinkButton>
-          </div>
+          <p className="text-lg text-neutral-ink max-w-xs mx-auto">{strings.piecesEmpty}</p>
+          <LinkButton href="/talk" variant="primary" fullWidth className="min-h-[56px]">
+            {strings.startSpeakingBtn}
+          </LinkButton>
         </div>
       ) : (
         <div className="space-y-6">
@@ -198,7 +200,7 @@ export function PiecesScreen() {
                         href={href}
                         className="flex items-center gap-3 py-3.5 min-h-[76px] -mx-4 px-4 hover:bg-neutral-surface transition-colors"
                       >
-                        <div className="w-14 h-14 rounded border border-neutral-line bg-neutral-surface shrink-0 overflow-hidden flex items-center justify-center">
+                        <div className="w-14 h-14 rounded border border-neutral-line bg-neutral-surface shrink-0 overflow-hidden flex items-center justify-center text-neutral-muted">
                           {thumbUrl ? (
                             <img
                               src={thumbUrl}
@@ -206,12 +208,7 @@ export function PiecesScreen() {
                               className="w-full h-full object-cover"
                             />
                           ) : (
-                            <span
-                              aria-hidden="true"
-                              className="text-base font-semibold text-neutral-muted select-none"
-                            >
-                              {title.charAt(0).toUpperCase()}
-                            </span>
+                            <ImageIcon size={20} strokeWidth={1.75} aria-hidden="true" />
                           )}
                         </div>
 

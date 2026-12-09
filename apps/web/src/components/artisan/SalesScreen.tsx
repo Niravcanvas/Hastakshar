@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Check, CircleAlert, Handshake } from "lucide-react";
+import Link from "next/link";
+import { Check, ChevronRight, CircleAlert, Handshake, ShoppingBag } from "lucide-react";
 import { Button } from "@/components/Button";
 import { HaanNaButtons } from "@/components/HaanNaButtons";
 import { useArtisanSession } from "@/components/artisan/ArtisanSessionContext";
@@ -127,7 +128,7 @@ export function SalesScreen() {
 
   async function handleAdvanceOrder(
     orderId: string,
-    to: "ACCEPTED" | "DISPATCHED" | "DELIVERED"
+    to: "DISPATCHED" | "DELIVERED"
   ) {
     setActionError(null);
     setBusyId(orderId);
@@ -179,7 +180,7 @@ export function SalesScreen() {
       <div
         role="tablist"
         aria-label={strings.salesTitle}
-        className="flex items-stretch border-b border-neutral-line gap-6"
+        className="grid grid-cols-2 border-b border-neutral-line"
       >
         <button
           ref={ordersTabRef}
@@ -191,7 +192,7 @@ export function SalesScreen() {
           onClick={() => setActiveTab("orders")}
           onKeyDown={handleTabKeyDown}
           className={cn(
-            "relative min-h-[48px] px-1 py-2.5 inline-flex items-center gap-2 text-base font-medium transition-colors",
+            "relative min-h-[48px] px-2 py-2.5 inline-flex items-center justify-center gap-2 text-base font-medium transition-colors",
             activeTab === "orders"
               ? "text-neutral-ink after:content-[''] after:absolute after:inset-x-0 after:bottom-0 after:border-b-2 after:border-neutral-ink"
               : "text-neutral-muted hover:text-neutral-ink"
@@ -210,7 +211,7 @@ export function SalesScreen() {
           onClick={() => setActiveTab("inquiries")}
           onKeyDown={handleTabKeyDown}
           className={cn(
-            "relative min-h-[48px] px-1 py-2.5 inline-flex items-center gap-2 text-base font-medium transition-colors",
+            "relative min-h-[48px] px-2 py-2.5 inline-flex items-center justify-center gap-2 text-base font-medium transition-colors",
             activeTab === "inquiries"
               ? "text-neutral-ink after:content-[''] after:absolute after:inset-x-0 after:bottom-0 after:border-b-2 after:border-neutral-ink"
               : "text-neutral-muted hover:text-neutral-ink"
@@ -218,8 +219,8 @@ export function SalesScreen() {
         >
           <span>{strings.tabInquiries}</span>
           {inquiryCount > 0 ? (
-            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-neutral-ink text-neutral-canvas text-xs font-semibold tabular-nums">
-              {inquiryCount}
+            <span className="text-sm font-semibold text-neutral-ink tabular-nums">
+              ({inquiryCount})
             </span>
           ) : null}
         </button>
@@ -241,8 +242,9 @@ export function SalesScreen() {
             {strings.loading}
           </div>
         ) : ordersState.status === "unavailable" ? (
-          <div className="border border-neutral-line rounded bg-neutral-surface p-5 space-y-3">
-            <p className="text-base font-medium text-neutral-ink">{strings.ordersUnavailable}</p>
+          <div className="py-10 px-4 border border-neutral-line rounded bg-neutral-surface text-center space-y-3">
+            <ShoppingBag size={36} strokeWidth={1.5} className="mx-auto text-neutral-muted" aria-hidden="true" />
+            <p className="text-lg font-medium text-neutral-ink">{strings.ordersUnavailable}</p>
             <Button variant="secondary" onClick={() => void loadSales()}>
               {strings.retry}
             </Button>
@@ -255,8 +257,11 @@ export function SalesScreen() {
             </Button>
           </div>
         ) : ordersState.items.length === 0 ? (
-          <div className="border border-neutral-line rounded bg-neutral-surface p-5">
-            <p className="text-base text-neutral-ink">{strings.ordersEmpty}</p>
+          /* S3: No orders empty state */
+          <div className="py-12 px-4 text-center space-y-2">
+            <ShoppingBag size={40} strokeWidth={1.5} className="mx-auto text-neutral-muted" aria-hidden="true" />
+            <p className="text-xl font-semibold text-neutral-ink pt-2">{strings.ordersEmpty}</p>
+            <p className="text-base text-neutral-muted">{strings.noOrdersSubtitle}</p>
           </div>
         ) : (
           <div className="space-y-4">
@@ -270,8 +275,10 @@ export function SalesScreen() {
               const matchingAcceptProposal =
                 order.status === "PENDING" &&
                 pendingProposal?.kind === "order_accept" &&
-                (pendingProposal.piece_id === order.piece_id ||
-                  pendingProposal.payload.order_id === order.id)
+                Boolean(pendingProposal.spoken_summary) &&
+                (pendingProposal.payload.order_id
+                  ? pendingProposal.payload.order_id === order.id
+                  : pendingProposal.piece_id === order.piece_id)
                   ? pendingProposal
                   : null;
 
@@ -281,14 +288,18 @@ export function SalesScreen() {
                   aria-label={order.piece_title ?? order.id}
                   className="border border-neutral-line rounded bg-neutral-canvas p-4 space-y-4"
                 >
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h2 className="text-xl font-semibold text-neutral-ink leading-snug">
+                  <Link
+                    href={`/sales/orders/${encodeURIComponent(order.id)}`}
+                    className="flex items-baseline justify-between gap-3 group"
+                  >
+                    <h2 className="text-xl font-semibold text-neutral-ink leading-snug group-hover:underline">
                       {order.piece_title ?? order.piece_id}
                     </h2>
-                    <span className="text-xl font-semibold text-neutral-ink tabular-nums shrink-0">
-                      {formatOptionalRupees(order.amount_inr)}
+                    <span className="inline-flex items-center gap-1 text-xl font-semibold text-neutral-ink tabular-nums shrink-0">
+                      <span>{formatOptionalRupees(order.amount_inr)}</span>
+                      <ChevronRight size={18} strokeWidth={1.75} className="text-neutral-muted" aria-hidden="true" />
                     </span>
-                  </div>
+                  </Link>
 
                   <p className="text-base text-neutral-body">
                     {strings.buyerLabel}: {order.buyer} · {order.channel}
@@ -353,21 +364,13 @@ export function SalesScreen() {
                           void handleProposalDecision(matchingAcceptProposal.id, "HAAN")
                         }
                         onNa={() => void handleProposalDecision(matchingAcceptProposal.id, "NA")}
-                        labels={{ haan: strings.haan, na: strings.na }}
+                        labels={{
+                          haan: strings.haan,
+                          na: strings.na,
+                          haanSub: strings.haanSub,
+                          naSub: strings.naSub,
+                        }}
                       />
-                    </div>
-                  ) : order.status === "PENDING" ? (
-                    <div className="pt-1 border-t border-neutral-line">
-                      <Button
-                        variant="primary"
-                        fullWidth
-                        disabled={busyId === order.id}
-                        onClick={() => void handleAdvanceOrder(order.id, "ACCEPTED")}
-                        className="mt-3"
-                      >
-                        <Check size={20} strokeWidth={1.75} aria-hidden="true" />
-                        <span>{strings.acceptOrder}</span>
-                      </Button>
                     </div>
                   ) : order.status === "ACCEPTED" ? (
                     <div className="pt-1 border-t border-neutral-line">
@@ -411,8 +414,9 @@ export function SalesScreen() {
             {strings.loading}
           </div>
         ) : inquiriesState.status === "unavailable" ? (
-          <div className="border border-neutral-line rounded bg-neutral-surface p-5 space-y-3">
-            <p className="text-base font-medium text-neutral-ink">{strings.inquiriesUnavailable}</p>
+          <div className="py-10 px-4 border border-neutral-line rounded bg-neutral-surface text-center space-y-3">
+            <Handshake size={36} strokeWidth={1.5} className="mx-auto text-neutral-muted" aria-hidden="true" />
+            <p className="text-lg font-medium text-neutral-ink">{strings.inquiriesUnavailable}</p>
             <Button variant="secondary" onClick={() => void loadSales()}>
               {strings.retry}
             </Button>
@@ -425,8 +429,10 @@ export function SalesScreen() {
             </Button>
           </div>
         ) : inquiriesState.items.length === 0 ? (
-          <div className="border border-neutral-line rounded bg-neutral-surface p-5">
-            <p className="text-base text-neutral-ink">{strings.inquiriesEmpty}</p>
+          <div className="py-12 px-4 text-center space-y-2">
+            <Handshake size={40} strokeWidth={1.5} className="mx-auto text-neutral-muted" aria-hidden="true" />
+            <p className="text-xl font-semibold text-neutral-ink pt-2">{strings.inquiriesEmpty}</p>
+            <p className="text-base text-neutral-muted">{strings.noInquiriesSubtitle}</p>
           </div>
         ) : (
           <div className="space-y-4">
@@ -452,10 +458,16 @@ export function SalesScreen() {
                     <span>{inquiry.status}</span>
                   </div>
 
-                  <h2 className="text-lg font-medium text-neutral-ink leading-snug tabular-nums">
-                    {inquiry.buyer}: {inquiry.qty} · {formatOptionalRupees(inquiry.offered_price_inr)} ·{" "}
-                    {inquiry.requested_days} {strings.deadlineLabel}
-                  </h2>
+                  <Link
+                    href={`/sales/requests/${encodeURIComponent(inquiry.id)}`}
+                    className="flex items-center justify-between gap-2 group"
+                  >
+                    <h2 className="text-lg font-medium text-neutral-ink leading-snug tabular-nums group-hover:underline">
+                      {inquiry.buyer}: {inquiry.qty} · {formatOptionalRupees(inquiry.offered_price_inr)} ·{" "}
+                      {inquiry.requested_days} {strings.deadlineLabel}
+                    </h2>
+                    <ChevronRight size={18} strokeWidth={1.75} className="text-neutral-muted shrink-0" aria-hidden="true" />
+                  </Link>
 
                   {auditSummary ? (
                     <div className="flex items-start gap-2.5 p-3 rounded border border-neutral-line bg-neutral-canvas text-base text-neutral-body">
@@ -481,7 +493,12 @@ export function SalesScreen() {
                         disabled={busyId === matchingProposal.id}
                         onHaan={() => void handleProposalDecision(matchingProposal.id, "HAAN")}
                         onNa={() => void handleProposalDecision(matchingProposal.id, "NA")}
-                        labels={{ haan: strings.haan, na: strings.na }}
+                        labels={{
+                          haan: strings.haan,
+                          na: strings.na,
+                          haanSub: strings.haanSub,
+                          naSub: strings.naSub,
+                        }}
                         className="[&>button]:min-h-[56px]"
                       />
                     </div>

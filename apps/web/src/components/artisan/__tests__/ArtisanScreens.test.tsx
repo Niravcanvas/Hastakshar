@@ -1,0 +1,151 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { StatusPill } from "@/components/StatusPill";
+import { ArtisanSessionProvider } from "@/components/artisan/ArtisanSessionContext";
+import { OrderDetailScreen } from "@/components/artisan/OrderDetailScreen";
+import { ProfileHelpScreen } from "@/components/artisan/ProfileHelpScreen";
+import { ProfileWorkScreen } from "@/components/artisan/ProfileWorkScreen";
+import { SignInScreen } from "@/components/auth/SignInScreen";
+import { ALL_LANGUAGE_OPTIONS, getChromeStrings, LOCALE_STORAGE_KEY } from "@/lib/i18n";
+import { setSessionToken } from "@/lib/session";
+
+const TEST_ARTISAN = {
+  id: "art-1",
+  phone_masked: "+91******3210",
+  name_native: "Lakshmi",
+  name_en: "Lakshmi",
+  locale: "en-IN",
+  village: "Pochampally",
+  cluster: "Yadadri",
+  cluster_native: null,
+  craft: "Ikat",
+  looms: 2,
+  days_per_piece_default: 5,
+  wage_rate_inr_hr: "75",
+  onboarded: true,
+};
+
+describe("Artisan UI screens & guardrails", () => {
+  beforeEach(() => {
+    setSessionToken("valid-token");
+  });
+
+  it("renders StatusPill as plain text with icon (no pill border or background classes)", () => {
+    const { container } = render(<StatusPill status="haan" label="Verified" />);
+    const el = container.firstElementChild;
+    expect(el?.textContent).toContain("Verified");
+    expect(el?.className).not.toContain("border");
+    expect(el?.className).not.toContain("bg-status-haan-tint");
+    expect(el?.className).not.toContain("rounded");
+  });
+
+  it("shows LanguagePicker first on /signin when no language is stored, then transitions to phone entry", async () => {
+    render(<SignInScreen />);
+
+    const tamilBtn = await screen.findByRole("button", { name: /தமிழ்/i });
+    fireEvent.click(tamilBtn);
+    fireEvent.click(tamilBtn);
+
+    expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe("ta-IN");
+    expect(await screen.findByLabelText("தொலைபேசி எண்")).toBeTruthy();
+  });
+
+  it("skips LanguagePicker on /signin when a language is already stored", async () => {
+    localStorage.setItem(LOCALE_STORAGE_KEY, "en-IN");
+    render(<SignInScreen />);
+
+    expect(await screen.findByLabelText("Phone number")).toBeTruthy();
+  });
+
+  it("saves profile work fields via PATCH /me", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const method = (init?.method ?? "GET").toUpperCase();
+
+      if (url.endsWith("/api/v1/me") && method === "GET") {
+        return new Response(JSON.stringify(TEST_ARTISAN), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/v1/me") && method === "PATCH") {
+        const patch = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        return new Response(JSON.stringify({ ...TEST_ARTISAN, ...patch }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("{}", { status: 404 });
+    });
+
+    render(
+      <ArtisanSessionProvider>
+        <ProfileWorkScreen />
+      </ArtisanSessionProvider>
+    );
+
+    const loomsInput = (await screen.findByLabelText("Looms")) as HTMLInputElement;
+    expect(loomsInput.value).toBe("2");
+    fireEvent.change(loomsInput, { target: { value: "3" } });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    });
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(
+          ([u, init]) => String(u).endsWith("/api/v1/me") && init?.method === "PATCH"
+        )
+      ).toBe(true);
+    });
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+  });
+
+  it("hides listen buttons on static help cards where no audio exists", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(TEST_ARTISAN), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    render(
+      <ArtisanSessionProvider>
+        <ProfileHelpScreen />
+      </ArtisanSessionProvider>
+    );
+
+    expect(await screen.findByText("How do I add a new piece?")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /listen/i })).toBeNull();
+  });
+
+  it("shows honest unavailable state on OrderDetailScreen when /orders returns 501", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.endsWith("/api/v1/me")) {
+        return new Response(JSON.stringify(TEST_ARTISAN), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ detail: "not implemented" }), {
+        status: 501,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    render(
+      <ArtisanSessionProvider>
+        <OrderDetailScreen orderId="ord-1" />
+      </ArtisanSessionProvider>
+    );
+
+    expect(await screen.findByText("Orders are not available yet.")).toBeTruthy();
+  });
+
+  it("provides localized strings for every supported locale", () => {
+    const titles = new Set(ALL_LANGUAGE_OPTIONS.map((opt) => getChromeStrings(opt.code).chooseLangTitle));
+    expect(titles.size).toBe(ALL_LANGUAGE_OPTIONS.length);
+  });
+});

@@ -3,12 +3,23 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CloudUpload, IndianRupee, Layers, Mic, User, Wifi, WifiOff } from "lucide-react";
+import { Box, CloudUpload, IndianRupee, Mic, User, WifiOff } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { useArtisanSession } from "@/components/artisan/ArtisanSessionContext";
 import { cn } from "@/lib/utils";
 
 const CHROMELESS_ROUTES = ["/talk/photos", "/talk/proposal"] as const;
+
+const SUBPAGE_PREFIXES = [
+  "/talk/queue",
+  "/profile/work",
+  "/profile/language",
+  "/profile/privacy",
+  "/profile/help",
+  "/profile/cards",
+  "/sales/orders/",
+  "/sales/requests/",
+] as const;
 
 function isChromelessRoute(pathname: string): boolean {
   return CHROMELESS_ROUTES.some(
@@ -16,13 +27,20 @@ function isChromelessRoute(pathname: string): boolean {
   );
 }
 
+function isCustomHeaderSubpage(pathname: string): boolean {
+  if (SUBPAGE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix))) {
+    return true;
+  }
+  return /^\/pieces\/[^/]+\/(story|photos)(\/|$)/.test(pathname);
+}
+
 export function ArtisanChrome({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  const { strings, htmlLang, queueCount, online, flushQueueNow } = useArtisanSession();
+  const pathname = usePathname() ?? "";
+  const { strings, htmlLang, queueCount, online } = useArtisanSession();
 
   const tabs = [
     { href: "/talk", label: strings.tabTalk, icon: Mic },
-    { href: "/pieces", label: strings.tabPieces, icon: Layers },
+    { href: "/pieces", label: strings.tabPieces, icon: Box },
     { href: "/sales", label: strings.tabSales, icon: IndianRupee },
     { href: "/profile", label: strings.tabProfile, icon: User },
   ] as const;
@@ -31,51 +49,49 @@ export function ArtisanChrome({ children }: { children: ReactNode }) {
     return <div lang={htmlLang}>{children}</div>;
   }
 
+  const hideTopBrandHeader = isCustomHeaderSubpage(pathname);
+
   return (
     <div lang={htmlLang} className="min-h-dvh flex flex-col bg-neutral-canvas text-neutral-body">
       <a href="#main-content" className="skip-link visually-hidden">
         {strings.skipToContent}
       </a>
 
-      <header className="sticky top-0 z-20 bg-neutral-canvas border-b border-neutral-line pt-safe">
-        <div className="w-full max-w-md mx-auto px-4 min-h-[60px] flex items-center justify-between gap-2">
-          <Link
-            href="/talk"
-            className="inline-flex items-center gap-2 min-h-[48px] px-1 -ml-1 text-neutral-ink font-semibold text-lg tracking-tight shrink-0"
-          >
-            <BrandMark size={22} />
-            <span>hastakshar</span>
-          </Link>
-
-          {queueCount > 0 ? (
-            <button
-              type="button"
-              onClick={() => void flushQueueNow()}
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded border border-neutral-line-strong bg-neutral-sunken text-[13px] font-medium text-neutral-ink tabular-nums hover:border-neutral-ink"
+      {!hideTopBrandHeader ? (
+        <header className="sticky top-0 z-20 bg-neutral-canvas border-b border-neutral-line pt-safe">
+          <div className="w-full max-w-md sm:max-w-lg mx-auto px-4 min-h-[56px] flex items-center justify-between gap-2">
+            <Link
+              href="/talk"
+              className="inline-flex items-center gap-2 min-h-[48px] px-1 -ml-1 text-neutral-ink font-semibold text-lg tracking-tight shrink-0"
             >
-              <CloudUpload size={16} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
-              <span>
-                {strings.savedOnPhone} ({queueCount})
+              <BrandMark size={22} />
+              <span>hastakshar</span>
+            </Link>
+
+            {queueCount > 0 ? (
+              <Link
+                href="/talk/queue"
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded border border-neutral-line-strong bg-neutral-canvas text-[13px] font-medium text-neutral-ink tabular-nums hover:border-neutral-ink"
+              >
+                <CloudUpload size={16} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+                <span>
+                  {strings.savedOnPhone} ({queueCount})
+                </span>
+              </Link>
+            ) : !online ? (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-neutral-line bg-neutral-sunken text-[13px] text-neutral-muted">
+                <WifiOff size={16} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+                <span>{strings.offlineMode}</span>
               </span>
-            </button>
-          ) : !online ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-neutral-line bg-neutral-sunken text-[13px] text-neutral-muted">
-              <WifiOff size={16} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
-              <span>{strings.offlineMode}</span>
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-neutral-line bg-neutral-surface text-[13px] text-neutral-muted">
-              <Wifi size={16} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
-              <span>{strings.onlineReady}</span>
-            </span>
-          )}
-        </div>
-      </header>
+            ) : null}
+          </div>
+        </header>
+      ) : null}
 
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex-1 w-full max-w-md mx-auto px-4 py-5 pb-28 text-lg outline-none"
+        className="flex-1 w-full max-w-md sm:max-w-lg mx-auto px-4 py-5 pb-28 text-lg outline-none"
       >
         {children}
       </main>
@@ -84,7 +100,7 @@ export function ArtisanChrome({ children }: { children: ReactNode }) {
         aria-label="Artisan"
         className="fixed inset-x-0 bottom-0 z-20 bg-neutral-canvas border-t border-neutral-line pb-safe"
       >
-        <ul className="w-full max-w-md mx-auto grid grid-cols-4">
+        <ul className="w-full max-w-md sm:max-w-lg mx-auto grid grid-cols-4">
           {tabs.map((tab) => {
             const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
             const Icon = tab.icon;

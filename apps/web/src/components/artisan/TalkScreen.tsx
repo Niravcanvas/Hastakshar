@@ -8,13 +8,16 @@ import {
   ChevronRight,
   CircleAlert,
   Clock,
-  Globe,
+  Image as ImageIcon,
   Mic,
   Pencil,
   Play,
+  Scale,
   Square,
+  Volume2,
+  WifiOff,
 } from "lucide-react";
-import { Button } from "@/components/Button";
+import { Button, LinkButton } from "@/components/Button";
 import { ProposalCard } from "@/components/ProposalCard";
 import { useArtisanSession } from "@/components/artisan/ArtisanSessionContext";
 import { LanguagePicker } from "@/components/artisan/LanguagePicker";
@@ -22,6 +25,7 @@ import {
   ApiError,
   createIdempotencyKey,
   getPendingProposal,
+  getPhotoSignedUrl,
   getPiece,
   postAudioTurn,
   postButtonDecision,
@@ -31,7 +35,7 @@ import {
   type TurnNeeds,
   type TurnResponse,
 } from "@/lib/api";
-import { getLanguageOption, toHtmlLang, type SupportedLocale } from "@/lib/i18n";
+import { toHtmlLang, type SupportedLocale } from "@/lib/i18n";
 import { playReplyAudio } from "@/lib/media/playback";
 import {
   isMediaRecorderSupported,
@@ -42,7 +46,6 @@ import {
 } from "@/lib/media/recorder";
 import { enqueueTurn } from "@/lib/offline/turnQueue";
 import { buildProposalEvidence, formatProposalTitle } from "@/lib/proposalDisplay";
-import { cn } from "@/lib/utils";
 
 type RecorderPhase = "idle" | "recording" | "sending";
 
@@ -58,6 +61,12 @@ interface ConversationEntry {
   queued?: boolean;
 }
 
+function formatTimer(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
 export function TalkScreen() {
   const searchParams = useSearchParams();
   const pieceParam = searchParams.get("piece");
@@ -70,6 +79,8 @@ export function TalkScreen() {
     error: sessionError,
     strings,
     htmlLang,
+    queueCount,
+    online,
     refreshArtisan,
     updateLocale,
     subscribeFlushedTurns,
@@ -84,6 +95,7 @@ export function TalkScreen() {
   const [draftText, setDraftText] = useState("");
   const [entries, setEntries] = useState<ConversationEntry[]>([]);
   const [activePiece, setActivePiece] = useState<Piece | null>(null);
+  const [signedThumb, setSignedThumb] = useState<{ key: string; url: string } | null>(null);
   const [pendingProposal, setPendingProposal] = useState<Proposal | null>(null);
   const [playingEntryId, setPlayingEntryId] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -100,6 +112,28 @@ export function TalkScreen() {
       stopPlaybackRef.current?.();
     };
   }, []);
+
+  const firstActivePhoto = activePiece?.photos?.[0];
+  const activePieceThumb =
+    firstActivePhoto?.url ??
+    (firstActivePhoto && signedThumb?.key === firstActivePhoto.key ? signedThumb.url : null);
+
+  useEffect(() => {
+    if (!activePiece || !firstActivePhoto || firstActivePhoto.url) {
+      return;
+    }
+    let cancelled = false;
+    void getPhotoSignedUrl(activePiece.id, firstActivePhoto.key)
+      .then((res) => {
+        if (!cancelled) {
+          setSignedThumb({ key: firstActivePhoto.key, url: res.url });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activePiece, firstActivePhoto]);
 
   const stopPlayback = useCallback(() => {
     stopPlaybackRef.current?.();
@@ -363,6 +397,13 @@ export function TalkScreen() {
     }
   };
 
+  const handleCancelRecording = () => {
+    captureRef.current?.cancel();
+    captureRef.current = null;
+    setElapsedSeconds(0);
+    setPhase("idle");
+  };
+
   const handleTextSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const trimmed = draftText.trim();
@@ -545,7 +586,6 @@ export function TalkScreen() {
     );
   }
 
-  const activeLangOption = getLanguageOption(artisan?.locale);
   const photoHref = activePiece
     ? `/talk/photos?piece=${encodeURIComponent(activePiece.id)}`
     : "/talk/photos";
@@ -557,31 +597,79 @@ export function TalkScreen() {
     return null;
   };
 
-  return (
-    <div className="flex flex-col justify-between min-h-[calc(100dvh-11.5rem)] gap-6">
-      <div className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="text-sm font-medium text-neutral-muted">{strings.talkHeading}</h1>
-          <button
-            type="button"
-            onClick={() => setLanguageStepActive(true)}
-            className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded border border-neutral-line bg-neutral-surface text-[13px] font-medium text-neutral-ink hover:border-neutral-line-strong"
-          >
-            <Globe size={14} strokeWidth={1.75} aria-hidden="true" />
-            <span>{activeLangOption.nativeName}</span>
-          </button>
+  // A7: Full focus listening view while recording
+  if (phase === "recording") {
+    const barHeights = [20, 38, 56, 44, 72, 84, 62, 48, 76, 52, 34, 24];
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[calc(100dvh-11.5rem)] gap-6 py-8">
+        <h1 className="text-[28px] font-semibold text-neutral-ink text-center">
+          {strings.listening}
+        </h1>
+
+        <div
+          aria-hidden="true"
+          className="flex items-center justify-center gap-1.5 h-24 px-4"
+        >
+          {barHeights.map((h, idx) => (
+            <span
+              key={idx}
+              style={{ height: `${h}px` }}
+              className="w-1.5 rounded-full bg-neutral-ink"
+            />
+          ))}
         </div>
 
+        <p
+          aria-live="polite"
+          className="text-base text-neutral-muted tabular-nums"
+        >
+          {formatTimer(elapsedSeconds)} / {formatTimer(MAX_AUDIO_SECONDS)}
+        </p>
+
+        <div className="w-full space-y-3">
+          <button
+            type="button"
+            onClick={() => void handleMicToggle()}
+            className="w-full min-h-[56px] px-5 py-3 rounded bg-neutral-ink text-neutral-canvas border border-neutral-ink hover:bg-neutral-body text-lg font-medium transition-colors"
+          >
+            {strings.stopLabel}
+          </button>
+
+          <Button type="button" variant="secondary" fullWidth onClick={handleCancelRecording}>
+            {strings.cancel}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const lastEntry = entries[entries.length - 1];
+  const isRepeatState =
+    lastEntry?.role === "assistant" &&
+    (lastEntry.needs === "repeat" || lastEntry.needs === "type_instead");
+  const isRetakeState =
+    lastEntry?.role === "assistant" && lastEntry.needs === "photo_retake";
+
+  return (
+    <div className="flex flex-col justify-between min-h-[calc(100dvh-11.5rem)] gap-6">
+      <h1 className="visually-hidden">{strings.talkHeading}</h1>
+
+      <div className="space-y-4">
         {activePiece ? (
           <Link
             href={`/pieces/${encodeURIComponent(activePiece.id)}`}
-            className="flex items-center gap-3 p-3 rounded border border-neutral-line bg-neutral-canvas hover:border-neutral-line-strong transition-colors min-h-[72px]"
+            className="-mx-4 px-4 py-3 border-b border-neutral-line flex items-center gap-3 bg-neutral-canvas hover:bg-neutral-surface transition-colors min-h-[72px]"
           >
-            <div
-              aria-hidden="true"
-              className="w-12 h-12 rounded border border-neutral-line bg-neutral-surface shrink-0 flex items-center justify-center text-sm font-semibold text-neutral-muted"
-            >
-              {(activePiece.title ?? strings.untitledPiece).charAt(0).toUpperCase()}
+            <div className="w-12 h-12 rounded border border-neutral-line bg-neutral-surface shrink-0 overflow-hidden flex items-center justify-center text-neutral-muted">
+              {activePieceThumb ? (
+                <img
+                  src={activePieceThumb}
+                  alt={activePiece.title ?? strings.untitledPiece}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <ImageIcon size={20} strokeWidth={1.75} aria-hidden="true" />
+              )}
             </div>
             <div className="min-w-0 flex-1">
               <span className="block text-base font-medium text-neutral-ink leading-snug truncate">
@@ -589,11 +677,80 @@ export function TalkScreen() {
               </span>
               <span className="mt-0.5 inline-flex items-center gap-1.5 text-sm text-neutral-muted">
                 <Clock size={14} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
-                <span>{activePiece.stage}</span>
+                <span>
+                  {pendingProposal ? strings.waitingAnswer : activePiece.stage}
+                </span>
               </span>
             </div>
             <ChevronRight size={20} strokeWidth={1.75} className="shrink-0 text-neutral-muted" aria-hidden="true" />
           </Link>
+        ) : null}
+
+        {/* A9 Offline / Queue Banner */}
+        {!online ? (
+          <div className="border border-neutral-line rounded bg-neutral-surface p-4 space-y-2">
+            <p className="inline-flex items-center gap-2 text-sm font-medium text-neutral-muted">
+              <WifiOff size={16} strokeWidth={1.75} aria-hidden="true" />
+              <span>{strings.noInternetTitle}</span>
+            </p>
+            <p className="text-lg text-neutral-ink">{strings.queuedNotice}</p>
+          </div>
+        ) : null}
+
+        {queueCount > 0 ? (
+          <Link
+            href="/talk/queue"
+            className="flex items-center justify-between gap-3 p-4 rounded border border-neutral-line bg-neutral-canvas hover:border-neutral-line-strong transition-colors min-h-[56px]"
+          >
+            <span className="inline-flex items-center gap-2 text-base font-medium text-neutral-ink tabular-nums">
+              <Clock size={18} strokeWidth={1.75} className="text-neutral-muted shrink-0" aria-hidden="true" />
+              <span>
+                {strings.waitingToSendTitle} · {queueCount}
+              </span>
+            </span>
+            <ChevronRight size={18} strokeWidth={1.75} className="text-neutral-muted shrink-0" aria-hidden="true" />
+          </Link>
+        ) : null}
+
+        {/* A8 Did not hear / Type instead prompt */}
+        {isRepeatState ? (
+          <div className="border border-neutral-line rounded bg-neutral-surface p-4 space-y-2">
+            <p className="inline-flex items-center gap-2 text-sm font-medium text-neutral-muted">
+              <Volume2 size={16} strokeWidth={1.75} aria-hidden="true" />
+              <span>{strings.didNotHearTitle}</span>
+            </p>
+            <p className="text-lg text-neutral-ink">{lastEntry.textNative}</p>
+          </div>
+        ) : null}
+
+        {/* A10 Retake photo prompt */}
+        {isRetakeState ? (
+          <div className="space-y-4">
+            <div className="aspect-[4/3] w-full rounded border border-neutral-line bg-neutral-surface overflow-hidden flex flex-col items-center justify-center gap-2 text-neutral-muted">
+              {activePieceThumb ? (
+                <img
+                  src={activePieceThumb}
+                  alt={activePiece?.title ?? strings.yourPhotoLabel}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <>
+                  <ImageIcon size={32} strokeWidth={1.5} aria-hidden="true" />
+                  <span className="text-sm">{strings.yourPhotoLabel}</span>
+                </>
+              )}
+            </div>
+            <div className="border border-status-na/30 rounded bg-status-na-tint p-4 space-y-1.5">
+              <p className="inline-flex items-center gap-2 text-sm font-medium text-status-na">
+                <CircleAlert size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>{strings.photoBlurryTitle}</span>
+              </p>
+              <p className="text-lg text-neutral-ink">{lastEntry.textNative}</p>
+            </div>
+            <LinkButton href={photoHref} variant="primary" fullWidth className="min-h-[56px]">
+              {strings.retakePhotoBtn}
+            </LinkButton>
+          </div>
         ) : null}
 
         {pendingProposal ? (
@@ -615,7 +772,7 @@ export function TalkScreen() {
           />
         ) : null}
 
-        {entries.length === 0 && !pendingProposal ? (
+        {entries.length === 0 && !pendingProposal && online ? (
           <div className="border border-neutral-line rounded bg-neutral-surface p-5 space-y-2">
             <p className="text-lg text-neutral-ink">
               {artisan && !artisan.onboarded ? strings.onboardingPrompt : strings.emptyTalkPrompt}
@@ -623,58 +780,68 @@ export function TalkScreen() {
           </div>
         ) : null}
 
-        <div className="space-y-3">
-          {entries.map((entry) => {
-            if (entry.role === "user") {
-              return (
-                <div key={entry.id} className="flex justify-end">
-                  <div className="max-w-[85%] bg-neutral-sunken border border-neutral-line rounded px-4 py-3 space-y-1">
-                    <p lang={toHtmlLang(entry.lang)} className="text-lg text-neutral-ink">
-                      {entry.textNative}
-                    </p>
-                    {entry.queued ? (
-                      <span className="block text-[12px] text-neutral-muted">
-                        {strings.savedOnPhone}
-                      </span>
-                    ) : null}
+        {!isRepeatState && !isRetakeState && entries.length > 0 ? (
+          <div className="space-y-3">
+            {entries.map((entry) => {
+              if (entry.role === "user") {
+                return (
+                  <div key={entry.id} className="flex justify-end">
+                    <div className="max-w-[85%] bg-neutral-sunken rounded px-4 py-3 space-y-1">
+                      <p lang={toHtmlLang(entry.lang)} className="text-lg text-neutral-ink">
+                        {entry.textNative}
+                      </p>
+                      {entry.queued ? (
+                        <span className="block text-[12px] text-neutral-muted">
+                          {strings.savedOnPhone}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-              );
-            }
+                );
+              }
 
-            const isPlaying = playingEntryId === entry.id;
-            const hint = needsHint(entry.needs);
-            return (
-              <article
-                key={entry.id}
-                aria-label={strings.assistantLabel}
-                className="bg-neutral-surface border border-neutral-line rounded p-4 space-y-3"
-              >
-                <p lang={toHtmlLang(entry.lang)} className="text-lg text-neutral-ink">
-                  {entry.textNative}
-                </p>
+              const isPlaying = playingEntryId === entry.id;
+              const hint = needsHint(entry.needs);
+              const hasRealAudio = Boolean(entry.audioUrl);
 
-                {hint ? (
-                  <p className="text-sm font-medium text-neutral-body">{hint}</p>
-                ) : null}
-
-                <button
-                  type="button"
-                  aria-pressed={isPlaying}
-                  onClick={() => (isPlaying ? stopPlayback() : playEntryAudio(entry))}
-                  className="inline-flex items-center gap-2 min-h-[48px] px-3 -ml-3 rounded text-base font-medium text-thread-indigo-ink hover:bg-neutral-canvas transition-colors"
+              return (
+                <article
+                  key={entry.id}
+                  aria-label={strings.assistantLabel}
+                  className="bg-neutral-canvas border border-neutral-line rounded p-4 space-y-2.5"
                 >
-                  {isPlaying ? (
-                    <Square size={16} strokeWidth={1.75} aria-hidden="true" />
-                  ) : (
-                    <Play size={18} strokeWidth={1.75} aria-hidden="true" />
-                  )}
-                  <span>{isPlaying ? strings.playingAudio : strings.listenAgain}</span>
-                </button>
-              </article>
-            );
-          })}
-        </div>
+                  <p className="inline-flex items-center gap-1.5 text-[13px] font-medium text-neutral-muted">
+                    <Scale size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <span>{strings.assistantLabel}</span>
+                  </p>
+                  <p lang={toHtmlLang(entry.lang)} className="text-lg text-neutral-ink">
+                    {entry.textNative}
+                  </p>
+
+                  {hint ? (
+                    <p className="text-sm font-medium text-neutral-body">{hint}</p>
+                  ) : null}
+
+                  {hasRealAudio ? (
+                    <button
+                      type="button"
+                      aria-pressed={isPlaying}
+                      onClick={() => (isPlaying ? stopPlayback() : playEntryAudio(entry))}
+                      className="inline-flex items-center gap-2 min-h-[48px] px-3 -ml-3 rounded text-base font-medium text-neutral-ink hover:bg-neutral-surface transition-colors"
+                    >
+                      {isPlaying ? (
+                        <Square size={16} strokeWidth={1.75} aria-hidden="true" />
+                      ) : (
+                        <Play size={18} strokeWidth={1.75} aria-hidden="true" />
+                      )}
+                      <span>{isPlaying ? strings.playingAudio : strings.listenAgain}</span>
+                    </button>
+                  ) : null}
+                </article>
+              );
+            })}
+          </div>
+        ) : null}
 
         {showComposer ? (
           <form
@@ -716,59 +883,82 @@ export function TalkScreen() {
         ) : null}
 
         <div aria-live="polite" className="min-h-[20px] text-sm text-neutral-muted text-center tabular-nums">
-          {phase === "recording"
-            ? `${strings.listening} ${elapsedSeconds}s / ${MAX_AUDIO_SECONDS}s`
-            : phase === "sending"
-              ? strings.sendingTurn
-              : null}
+          {phase === "sending" ? strings.sendingTurn : null}
         </div>
       </div>
 
-      <section
-        aria-label="Voice and photo controls"
-        className="pt-4 border-t border-neutral-line grid grid-cols-[1fr_auto_1fr] items-start gap-4"
-      >
-        <Link
-          href={photoHref}
-          className="justify-self-end mt-2 min-h-[48px] min-w-[72px] px-3 py-2 rounded border border-neutral-line-strong bg-neutral-canvas text-neutral-ink hover:border-neutral-ink hover:bg-neutral-surface flex flex-col items-center justify-center gap-1 transition-colors"
-        >
-          <Camera size={22} strokeWidth={1.75} aria-hidden="true" />
-          <span className="text-[13px] font-medium leading-snug">{strings.photoLabel}</span>
-        </Link>
+      {isRepeatState ? (
+        <section aria-label="Voice and text controls" className="space-y-4 pt-2">
+          <div className="flex flex-col items-center gap-1.5">
+            <button
+              type="button"
+              disabled={phase === "sending"}
+              onClick={() => void handleMicToggle()}
+              className="w-20 h-20 rounded-full bg-neutral-ink text-neutral-canvas border-4 border-neutral-line-strong hover:bg-neutral-body flex flex-col items-center justify-center transition-colors disabled:opacity-50"
+            >
+              <Mic size={28} strokeWidth={1.75} aria-hidden="true" />
+              <span className="visually-hidden">{strings.speakLabel}</span>
+            </button>
+            <span className="text-sm text-neutral-muted">{strings.speakAgain}</span>
+          </div>
 
-        <div className="flex flex-col items-center gap-1.5">
+          <Button
+            type="button"
+            variant="secondary"
+            fullWidth
+            onClick={() => setShowComposer(true)}
+          >
+            {strings.typeInsteadBtn}
+          </Button>
+        </section>
+      ) : !isRetakeState ? (
+        <section
+          aria-label="Voice and photo controls"
+          className="pt-4 grid grid-cols-[1fr_auto_1fr] items-start gap-4"
+        >
+          <Link
+            href={photoHref}
+            className="justify-self-end mt-2 flex flex-col items-center gap-1.5 group"
+          >
+            <span className="w-12 h-12 rounded border border-neutral-line-strong bg-neutral-canvas group-hover:border-neutral-ink group-hover:bg-neutral-surface flex items-center justify-center text-neutral-ink transition-colors">
+              <Camera size={22} strokeWidth={1.75} aria-hidden="true" />
+            </span>
+            <span className="text-[13px] font-medium text-neutral-muted leading-snug">
+              {strings.photoLabel}
+            </span>
+          </Link>
+
+          <div className="flex flex-col items-center gap-1.5">
+            <button
+              type="button"
+              aria-pressed={false}
+              disabled={phase === "sending"}
+              onClick={() => void handleMicToggle()}
+              className="w-20 h-20 rounded-full bg-neutral-ink text-neutral-canvas border border-neutral-ink hover:bg-neutral-body flex flex-col items-center justify-center gap-1 transition-colors disabled:opacity-50"
+            >
+              <Mic size={28} strokeWidth={1.75} aria-hidden="true" />
+              <span className="visually-hidden">{strings.speakLabel}</span>
+            </button>
+            <span className="text-sm text-neutral-muted text-center">
+              {!online ? strings.speakMoreHint : strings.holdOrTap}
+            </span>
+          </div>
+
           <button
             type="button"
-            aria-pressed={phase === "recording"}
-            disabled={phase === "sending"}
-            onClick={() => void handleMicToggle()}
-            className={cn(
-              "w-20 h-20 rounded bg-neutral-ink text-neutral-canvas border border-neutral-ink hover:bg-neutral-body flex flex-col items-center justify-center gap-1 transition-colors disabled:opacity-50",
-              phase === "recording" && "ring-2 ring-thread-indigo-solid ring-offset-2"
-            )}
+            aria-expanded={showComposer}
+            onClick={() => setShowComposer((prev) => !prev)}
+            className="justify-self-start mt-2 flex flex-col items-center gap-1.5 group"
           >
-            {phase === "recording" ? (
-              <Square size={24} strokeWidth={1.75} aria-hidden="true" />
-            ) : (
-              <Mic size={28} strokeWidth={1.75} aria-hidden="true" />
-            )}
-            <span className="text-[13px] font-medium leading-none">
-              {phase === "recording" ? strings.stopLabel : strings.speakLabel}
+            <span className="w-12 h-12 rounded border border-neutral-line-strong bg-neutral-canvas group-hover:border-neutral-ink group-hover:bg-neutral-surface flex items-center justify-center text-neutral-ink transition-colors">
+              <Pencil size={22} strokeWidth={1.75} aria-hidden="true" />
+            </span>
+            <span className="text-[13px] font-medium text-neutral-muted leading-snug">
+              {strings.typeLabel}
             </span>
           </button>
-          <span className="text-sm text-neutral-muted text-center">{strings.holdOrTap}</span>
-        </div>
-
-        <button
-          type="button"
-          aria-expanded={showComposer}
-          onClick={() => setShowComposer((prev) => !prev)}
-          className="justify-self-start mt-2 min-h-[48px] min-w-[72px] px-3 py-2 rounded border border-neutral-line-strong bg-neutral-canvas text-neutral-ink hover:border-neutral-ink hover:bg-neutral-surface flex flex-col items-center justify-center gap-1 transition-colors"
-        >
-          <Pencil size={22} strokeWidth={1.75} aria-hidden="true" />
-          <span className="text-[13px] font-medium leading-snug">{strings.typeLabel}</span>
-        </button>
-      </section>
+        </section>
+      ) : null}
     </div>
   );
 }

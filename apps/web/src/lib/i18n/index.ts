@@ -1,3 +1,5 @@
+import { BN_STRINGS, GU_STRINGS, TA_STRINGS, TE_STRINGS } from "./indicLocales";
+
 export type SupportedLocale =
   | "hi-IN"
   | "mr-IN"
@@ -6,6 +8,8 @@ export type SupportedLocale =
   | "te-IN"
   | "gu-IN"
   | "en-IN";
+
+export const LOCALE_STORAGE_KEY = "hastakshar.locale";
 
 export interface LanguageOption {
   code: SupportedLocale;
@@ -16,9 +20,9 @@ export interface LanguageOption {
 
 export const LANGUAGE_OPTIONS: readonly LanguageOption[] = [
   { code: "hi-IN", htmlLang: "hi", nativeName: "हिन्दी", englishName: "Hindi" },
-  { code: "mr-IN", htmlLang: "mr", nativeName: "मराठी", englishName: "Marathi" },
   { code: "ta-IN", htmlLang: "ta", nativeName: "தமிழ்", englishName: "Tamil" },
   { code: "bn-IN", htmlLang: "bn", nativeName: "বাংলা", englishName: "Bengali" },
+  { code: "mr-IN", htmlLang: "mr", nativeName: "मराठी", englishName: "Marathi" },
   { code: "te-IN", htmlLang: "te", nativeName: "తెలుగు", englishName: "Telugu" },
   { code: "gu-IN", htmlLang: "gu", nativeName: "ગુજરાતી", englishName: "Gujarati" },
 ];
@@ -60,6 +64,7 @@ export interface ChromeStrings {
   phoneHint: string;
   sendCode: string;
   sendingCode: string;
+  otpTitle: string;
   otpLabel: string;
   otpHint: string;
   verifyCode: string;
@@ -101,6 +106,8 @@ export interface ChromeStrings {
   assistantLabel: string;
   haan: string;
   na: string;
+  haanSub?: string;
+  naSub?: string;
   haanYaNa: string;
   waitingAnswer: string;
   noPendingProposal: string;
@@ -170,6 +177,93 @@ export interface ChromeStrings {
   voicePrivacyBody: string;
   onboardedBadge: string;
   onboardingNeededBadge: string;
+  onboardingQuestionCount: string;
+  onboardingQ1: string;
+  onboardingQ2: string;
+  onboardingQ3: string;
+  onboardingQ4: string;
+  onboardingQ5: string;
+  youSaidLabel: string;
+  looksRightNext: string;
+  finishOnboarding: string;
+  skipToTalk: string;
+  didNotHearTitle: string;
+  typeInsteadBtn: string;
+  speakAgain: string;
+  noInternetTitle: string;
+  speakMoreHint: string;
+  waitingToSendTitle: string;
+  waitingToSendEmpty: string;
+  sendNow: string;
+  savedAtLabel: string;
+  voiceClipLabel: string;
+  textNoteShort: string;
+  answerLabel: string;
+  retakePhotoBtn: string;
+  photoBlurryTitle: string;
+  publishQuestionTitle: string;
+  publishTitle: string;
+  setPriceTitle: string;
+  bulkOrderTitle: string;
+  pieceLabel: string;
+  publishedTitle: string;
+  publishedSubtitle: string;
+  sendCardBtn: string;
+  saveCardBtn: string;
+  homeBtn: string;
+  cardLinkCopied: string;
+  theyAskedLabel: string;
+  loomCapacityLabel: string;
+  bulkFloorLabel: string;
+  suggestedReplyLabel: string;
+  startSpeakingBtn: string;
+  yourPhotoLabel: string;
+  storyLabel: string;
+  readyLabel: string;
+  talkAboutThisBtn: string;
+  takePhotosBtn: string;
+  photoFullSlot: string;
+  photoEdgeSlot: string;
+  photoCloseSlot: string;
+  photoMoreSlot: string;
+  orderTitle: string;
+  orderNotFound: string;
+  inquiryNotFound: string;
+  statusLabel: string;
+  paymentLabel: string;
+  acceptQuestion: string;
+  noOrdersSubtitle: string;
+  noInquiriesSubtitle: string;
+  canMakeInDaysLabel: string;
+  daysNeededLabel: string;
+  myWorkTitle: string;
+  myWorkSubtitle: string;
+  myStoryCardsTitle: string;
+  helpTitle: string;
+  nameLabel: string;
+  villageLabel: string;
+  craftLabel: string;
+  hourlyWageLabel: string;
+  savedSuccess: string;
+  privacyVoiceHeading: string;
+  privacyVoiceBody: string;
+  privacyHaanHeading: string;
+  privacyHaanBody: string;
+  privacyBuyersHeading: string;
+  privacyBuyersBody: string;
+  helpQ1: string;
+  helpA1: string;
+  helpQ2: string;
+  helpA2: string;
+  helpQ3: string;
+  helpA3: string;
+  cardsEmpty: string;
+  cardScanHint: string;
+  openStoryBtn: string;
+  signOutConfirmTitle: string;
+  signOutConfirmBody: string;
+  signOutConfirmYes: string;
+  signOutConfirmNo: string;
 }
 
 const EN_STRINGS: ChromeStrings = {
@@ -197,19 +291,20 @@ const EN_STRINGS: ChromeStrings = {
   phoneHint: "10-digit Indian mobile number or E.164 (e.g. +919876543210).",
   sendCode: "Send code",
   sendingCode: "Sending code…",
+  otpTitle: "Enter code",
   otpLabel: "Verification code",
   otpHint: "Enter the 6-digit code.",
   verifyCode: "Verify and continue",
   verifyingCode: "Verifying…",
   changePhone: "Change number",
   resendCode: "Resend code",
-  demoSignInNotice: "Demo sign-in: this server is running in demo OTP mode.",
+  demoSignInNotice: "Demo mode: no SMS will be sent.",
   rateLimitedWait: "Too many attempts. Please wait before trying again.",
   chooseLangTitle: "Choose your language",
-  chooseLangSubtitle: "Tap a language to select it. Tap again to continue.",
+  chooseLangSubtitle: "Tap a card to hear it. Tap again to choose.",
   tapAgain: "Tap again",
   continueBtn: "Continue",
-  sayLanguage: "Speak instead",
+  sayLanguage: "Say your language",
   listening: "Listening…",
   speakHint: "You can also speak once signed in.",
   talkHeading: "Talk",
@@ -308,6 +403,93 @@ const EN_STRINGS: ChromeStrings = {
     "Voice notes stay saved on your phone until sent. Nothing is priced, published, or accepted without your spoken Haan.",
   onboardedBadge: "Profile complete",
   onboardingNeededBadge: "Voice onboarding pending",
+  onboardingQuestionCount: "Question",
+  onboardingQ1: "What is your name?",
+  onboardingQ2: "Which village or cluster do you work in?",
+  onboardingQ3: "What do you make?",
+  onboardingQ4: "How many looms do you have?",
+  onboardingQ5: "Days per piece and hourly wage?",
+  youSaidLabel: "You said",
+  looksRightNext: "Looks right, next",
+  finishOnboarding: "Finish setup",
+  skipToTalk: "Go to Talk",
+  didNotHearTitle: "Did not hear clearly",
+  typeInsteadBtn: "Type instead",
+  speakAgain: "Speak again",
+  noInternetTitle: "No internet",
+  speakMoreHint: "You can keep speaking",
+  waitingToSendTitle: "Waiting to send",
+  waitingToSendEmpty: "Nothing waiting to send.",
+  sendNow: "Send now",
+  savedAtLabel: "saved",
+  voiceClipLabel: "Voice",
+  textNoteShort: "Text",
+  answerLabel: "Answer",
+  retakePhotoBtn: "Retake photo",
+  photoBlurryTitle: "Photo is unclear",
+  publishQuestionTitle: "Put in the shop?",
+  publishTitle: "Publish",
+  setPriceTitle: "Set price",
+  bulkOrderTitle: "Bulk order",
+  pieceLabel: "Piece",
+  publishedTitle: "Now in the shop",
+  publishedSubtitle: "Your card has a QR code. Buyers can see your story.",
+  sendCardBtn: "Send card",
+  saveCardBtn: "Save card",
+  homeBtn: "Home",
+  cardLinkCopied: "Story link copied.",
+  theyAskedLabel: "They asked",
+  loomCapacityLabel: "Loom capacity",
+  bulkFloorLabel: "Bulk cost floor",
+  suggestedReplyLabel: "Suggested reply",
+  startSpeakingBtn: "Start speaking",
+  yourPhotoLabel: "Your photo",
+  storyLabel: "Story",
+  readyLabel: "Ready",
+  talkAboutThisBtn: "Talk about this",
+  takePhotosBtn: "Take photos",
+  photoFullSlot: "Full",
+  photoEdgeSlot: "Border",
+  photoCloseSlot: "Close-up",
+  photoMoreSlot: "Add more",
+  orderTitle: "Order",
+  orderNotFound: "Order not found.",
+  inquiryNotFound: "Bulk inquiry not found.",
+  statusLabel: "Status",
+  paymentLabel: "Payment",
+  acceptQuestion: "Accept this order?",
+  noOrdersSubtitle: "Orders will appear here once buyers purchase your work.",
+  noInquiriesSubtitle: "Bulk requests from buyers will appear here.",
+  canMakeInDaysLabel: "Can make in requested days",
+  daysNeededLabel: "Days needed",
+  myWorkTitle: "My work",
+  myWorkSubtitle: "Craft, looms, fair wage",
+  myStoryCardsTitle: "My story cards",
+  helpTitle: "Help",
+  nameLabel: "Name",
+  villageLabel: "Village",
+  craftLabel: "Craft",
+  hourlyWageLabel: "Hourly wage (₹)",
+  savedSuccess: "Saved.",
+  privacyVoiceHeading: "Your voice",
+  privacyVoiceBody: "Sent to understand what you say and stored as text.",
+  privacyHaanHeading: "Your Haan",
+  privacyHaanBody: "Every Haan and Na is recorded. It cannot be erased.",
+  privacyBuyersHeading: "What buyers see",
+  privacyBuyersBody: "Your name, village, story, and photos. Never your phone number.",
+  helpQ1: "How do I add a new piece?",
+  helpA1: "Press the mic and tell me about it.",
+  helpQ2: "Want to change the price?",
+  helpA2: "Say 'Na', then tell me your price.",
+  helpQ3: "Will anything sell without asking me?",
+  helpA3: "No. Every step happens only after your Haan.",
+  cardsEmpty: "No published story cards yet.",
+  cardScanHint: "Scanning opens your story",
+  openStoryBtn: "Open story",
+  signOutConfirmTitle: "Sign out?",
+  signOutConfirmBody: "Voice notes saved on this phone that have not been sent will be removed.",
+  signOutConfirmYes: "Yes, sign out",
+  signOutConfirmNo: "No, keep me in",
 };
 
 const HI_STRINGS: ChromeStrings = {
@@ -329,19 +511,20 @@ const HI_STRINGS: ChromeStrings = {
   cancel: "रद्द करें",
   signOut: "साइन आउट",
   notSetYet: "अभी तय नहीं",
-  signInTitle: "साइन इन करें",
-  signInSubtitle: "कोड पाने के लिए अपना फ़ोन नंबर डालें।",
-  phoneLabel: "फ़ोन नंबर",
+  signInTitle: "अपना फ़ोन नंबर",
+  signInSubtitle: "हम एक कोड भेजेंगे।",
+  phoneLabel: "फ़ोन",
   phoneHint: "10 अंकों का मोबाइल नंबर या +91 के साथ लिखें।",
   sendCode: "कोड भेजें",
   sendingCode: "कोड भेजा जा रहा है…",
+  otpTitle: "कोड डालें",
   otpLabel: "सत्यापन कोड",
   otpHint: "6 अंकों का कोड डालें।",
   verifyCode: "आगे बढ़ें",
   verifyingCode: "जाँच हो रही है…",
   changePhone: "नंबर बदलें",
   resendCode: "कोड फिर भेजें",
-  demoSignInNotice: "डेमो साइन-इन: यह सर्वर डेमो OTP मोड में चल रहा है।",
+  demoSignInNotice: "डेमो मोड: कोई SMS नहीं जाएगा।",
   rateLimitedWait: "बहुत बार कोशिश हुई। कृपया थोड़ी देर बाद फिर प्रयास करें।",
   chooseLangTitle: "अपनी भाषा चुनें",
   chooseLangSubtitle: "चुनने के लिए भाषा पर टैप करें। आगे बढ़ने के लिए फिर टैप करें।",
@@ -376,6 +559,8 @@ const HI_STRINGS: ChromeStrings = {
   assistantLabel: "हस्ताक्षर",
   haan: "हाँ",
   na: "ना",
+  haanSub: "हाँ · yes",
+  naSub: "ना · no",
   haanYaNa: "हाँ या ना?",
   waitingAnswer: "आपके जवाब का इंतज़ार",
   noPendingProposal: "अभी कोई लंबित प्रस्ताव नहीं है।",
@@ -434,11 +619,11 @@ const HI_STRINGS: ChromeStrings = {
   orderStatusAccepted: "स्वीकार हुआ",
   orderStatusDispatched: "भेज दिया",
   orderStatusDelivered: "पहुँच गया",
-  profileTitle: "मेरी पहचान",
+  profileTitle: "मैं",
   workshopDetails: "करघा विवरण",
   loomsLabel: "करघे",
-  daysPerPieceLabel: "प्रति टुकड़ा दिन",
-  fairWageLabel: "उचित मज़दूरी",
+  daysPerPieceLabel: "एक चीज़ में दिन",
+  fairWageLabel: "घंटे की मज़दूरी",
   languageSection: "भाषा",
   tapToChangeLanguage: "भाषा बदलने के लिए दबाएँ",
   voicePrivacyTitle: "आवाज़ और निजता",
@@ -446,6 +631,93 @@ const HI_STRINGS: ChromeStrings = {
     "आपकी आवाज़ फ़ोन पर सुरक्षित रहती है। आपकी “हाँ” के बिना कोई कीमत, प्रकाशन या सौदा तय नहीं होता।",
   onboardedBadge: "प्रोफ़ाइल पूरी है",
   onboardingNeededBadge: "बोलकर जानकारी देना बाकी है",
+  onboardingQuestionCount: "सवाल",
+  onboardingQ1: "आपका नाम क्या है?",
+  onboardingQ2: "आप किस गाँव या क्लस्टर से हैं?",
+  onboardingQ3: "आप क्या बनाते हैं?",
+  onboardingQ4: "आपके पास कितने करघे हैं?",
+  onboardingQ5: "एक चीज़ में कितने दिन और घंटे की मज़दूरी?",
+  youSaidLabel: "आपने कहा",
+  looksRightNext: "सही है, आगे",
+  finishOnboarding: "पूरा करें",
+  skipToTalk: "बोलने पर जाएँ",
+  didNotHearTitle: "ठीक से सुनाई नहीं दिया",
+  typeInsteadBtn: "लिख कर बताएँ",
+  speakAgain: "दोबारा बोलें",
+  noInternetTitle: "इंटरनेट नहीं है",
+  speakMoreHint: "और बोल सकते हैं",
+  waitingToSendTitle: "भेजना बाकी",
+  waitingToSendEmpty: "भेजने के लिए कुछ बाकी नहीं है।",
+  sendNow: "अभी भेजें",
+  savedAtLabel: "सेव है",
+  voiceClipLabel: "आवाज़",
+  textNoteShort: "लिखा हुआ",
+  answerLabel: "जवाब",
+  retakePhotoBtn: "दोबारा फ़ोटो लें",
+  photoBlurryTitle: "फ़ोटो धुंधली है",
+  publishQuestionTitle: "दुकान में डालें?",
+  publishTitle: "प्रकाशित करें",
+  setPriceTitle: "कीमत तय करें",
+  bulkOrderTitle: "बड़ा ऑर्डर",
+  pieceLabel: "चीज़",
+  publishedTitle: "दुकान में आ गया",
+  publishedSubtitle: "कार्ड पर QR है। ख़रीदार आपकी कहानी देख सकता है।",
+  sendCardBtn: "कार्ड भेजें",
+  saveCardBtn: "कार्ड सेव करें",
+  homeBtn: "होम",
+  cardLinkCopied: "कहानी का लिंक कॉपी हुआ।",
+  theyAskedLabel: "उन्होंने माँगा",
+  loomCapacityLabel: "करघे पर हो सकता है",
+  bulkFloorLabel: "लागत की सीमा",
+  suggestedReplyLabel: "जवाब का सुझाव",
+  startSpeakingBtn: "बोलना शुरू करें",
+  yourPhotoLabel: "आपकी फ़ोटो",
+  storyLabel: "कहानी",
+  readyLabel: "तैयार",
+  talkAboutThisBtn: "इस पर बात करें",
+  takePhotosBtn: "फ़ोटो लें",
+  photoFullSlot: "पूरी",
+  photoEdgeSlot: "किनारा",
+  photoCloseSlot: "पास से",
+  photoMoreSlot: "और जोड़ें",
+  orderTitle: "ऑर्डर",
+  orderNotFound: "ऑर्डर नहीं मिला।",
+  inquiryNotFound: "थोक पूछताछ नहीं मिली।",
+  statusLabel: "हालत",
+  paymentLabel: "भुगतान",
+  acceptQuestion: "इसे स्वीकार करें?",
+  noOrdersSubtitle: "कुछ बिकते ही यहाँ दिखेगा।",
+  noInquiriesSubtitle: "थोक पूछताछ आने पर यहाँ दिखेगी।",
+  canMakeInDaysLabel: "तय दिनों में बन सकते हैं",
+  daysNeededLabel: "पूरे के लिए दिन",
+  myWorkTitle: "मेरा काम",
+  myWorkSubtitle: "शिल्प, करघे, मज़दूरी",
+  myStoryCardsTitle: "मेरे कहानी कार्ड",
+  helpTitle: "मदद",
+  nameLabel: "नाम",
+  villageLabel: "गाँव",
+  craftLabel: "शिल्प",
+  hourlyWageLabel: "घंटे की मज़दूरी (₹)",
+  savedSuccess: "सहेजा गया।",
+  privacyVoiceHeading: "आपकी आवाज़",
+  privacyVoiceBody: "आपकी बात समझने के लिए भेजी जाती है और लिखे हुए रूप में रखी जाती है।",
+  privacyHaanHeading: "आपकी हाँ",
+  privacyHaanBody: "हर हाँ और ना का रिकॉर्ड रहता है। उसे मिटाया नहीं जा सकता।",
+  privacyBuyersHeading: "ख़रीदार क्या देखता है",
+  privacyBuyersBody: "आपका नाम, गाँव, कहानी और फ़ोटो। फ़ोन नंबर नहीं।",
+  helpQ1: "नई चीज़ कैसे डालूँ?",
+  helpA1: "माइक दबाइए और उसके बारे में बताइए।",
+  helpQ2: "कीमत बदलनी है?",
+  helpA2: "'ना' कहिए, फिर अपनी कीमत बोलिए।",
+  helpQ3: "क्या बिना पूछे कुछ बिकेगा?",
+  helpA3: "नहीं। हर काम आपकी हाँ के बाद।",
+  cardsEmpty: "अभी कोई कहानी कार्ड प्रकाशित नहीं हुआ है।",
+  cardScanHint: "स्कैन करने पर आपकी कहानी खुलेगी",
+  openStoryBtn: "कहानी देखें",
+  signOutConfirmTitle: "साइन आउट करें?",
+  signOutConfirmBody: "फ़ोन में सेव आवाज़ें भेजे बिना हट जाएँगी।",
+  signOutConfirmYes: "हाँ, साइन आउट",
+  signOutConfirmNo: "नहीं, रहने दें",
 };
 
 const MR_STRINGS: ChromeStrings = {
@@ -473,13 +745,14 @@ const MR_STRINGS: ChromeStrings = {
   phoneHint: "१० अंकी मोबाईल नंबर किंवा +91 सह लिहा.",
   sendCode: "कोड पाठवा",
   sendingCode: "कोड पाठवत आहे…",
+  otpTitle: "कोड टाका",
   otpLabel: "पडताळणी कोड",
   otpHint: "६ अंकी कोड टाका.",
   verifyCode: "पुढे जा",
   verifyingCode: "तपासत आहे…",
   changePhone: "नंबर बदला",
   resendCode: "कोड पुन्हा पाठवा",
-  demoSignInNotice: "डेमो साइन-इन: हा सर्व्हर डेमो OTP मोडवर सुरू आहे.",
+  demoSignInNotice: "डेमो मोड: कोणताही SMS जाणार नाही.",
   rateLimitedWait: "खूप प्रयत्न झाले. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा.",
   chooseLangTitle: "तुमची भाषा निवडा",
   chooseLangSubtitle: "निवडण्यासाठी भाषेवर टॅप करा. पुढे जाण्यासाठी पुन्हा टॅप करा.",
@@ -514,6 +787,8 @@ const MR_STRINGS: ChromeStrings = {
   assistantLabel: "हस्ताक्षर",
   haan: "हो",
   na: "नाही",
+  haanSub: "हो · yes",
+  naSub: "नाही · no",
   haanYaNa: "हो की नाही?",
   waitingAnswer: "तुमच्या उत्तराची प्रतीक्षा",
   noPendingProposal: "सध्या कोणताही प्रलंबित प्रस्ताव नाही.",
@@ -584,12 +859,103 @@ const MR_STRINGS: ChromeStrings = {
     "तुमचे आवाज फोनवर सुरक्षित राहतात. तुमच्या “हो” शिवाय कोणतीही किंमत, प्रसिद्धी किंवा व्यवहार ठरवला जात नाही.",
   onboardedBadge: "प्रोफाइल पूर्ण आहे",
   onboardingNeededBadge: "बोलून माहिती देणे बाकी आहे",
+  onboardingQuestionCount: "प्रश्न",
+  onboardingQ1: "तुमचे नाव काय आहे?",
+  onboardingQ2: "तुमचे गाव किंवा क्लस्टर कोणते?",
+  onboardingQ3: "तुम्ही काय बनवता?",
+  onboardingQ4: "तुमच्याकडे किती हातमाग आहेत?",
+  onboardingQ5: "एका वस्तूसाठी दिवस आणि तासाची मजुरी?",
+  youSaidLabel: "तुम्ही म्हणालात",
+  looksRightNext: "बरोबर आहे, पुढे",
+  finishOnboarding: "पूर्ण करा",
+  skipToTalk: "बोलण्यावर जा",
+  didNotHearTitle: "स्पष्ट ऐकू आले नाही",
+  typeInsteadBtn: "लिहून सांगा",
+  speakAgain: "पुन्हा बोला",
+  noInternetTitle: "इंटरनेट नाही",
+  speakMoreHint: "आणखी बोलू शकता",
+  waitingToSendTitle: "पाठवणे बाकी",
+  waitingToSendEmpty: "पाठवण्यासाठी काही बाकी नाही.",
+  sendNow: "आता पाठवा",
+  savedAtLabel: "जतन केले",
+  voiceClipLabel: "आवाज",
+  textNoteShort: "मजकूर",
+  answerLabel: "उत्तर",
+  retakePhotoBtn: "पुन्हा फोटो काढा",
+  photoBlurryTitle: "फोटो अस्पष्ट आहे",
+  publishQuestionTitle: "दुकानात ठेवायची का?",
+  publishTitle: "प्रसिद्ध करा",
+  setPriceTitle: "किंमत ठरवा",
+  bulkOrderTitle: "मोठी ऑर्डर",
+  pieceLabel: "वस्तू",
+  publishedTitle: "दुकानात आले आहे",
+  publishedSubtitle: "कार्डवर QR आहे. खरेदीदार तुमची कथा पाहू शकतो.",
+  sendCardBtn: "कार्ड पाठवा",
+  saveCardBtn: "कार्ड जतन करा",
+  homeBtn: "होम",
+  cardLinkCopied: "कथेची लिंक कॉपी झाली.",
+  theyAskedLabel: "त्यांनी मागितले",
+  loomCapacityLabel: "हातमागाची क्षमता",
+  bulkFloorLabel: "किमान मर्यादा",
+  suggestedReplyLabel: "सुचवलेले उत्तर",
+  startSpeakingBtn: "बोलणे सुरू करा",
+  yourPhotoLabel: "तुमचा फोटो",
+  storyLabel: "कथा",
+  readyLabel: "तयार",
+  talkAboutThisBtn: "यावर बोला",
+  takePhotosBtn: "फोटो काढा",
+  photoFullSlot: "पूर्ण",
+  photoEdgeSlot: "किनार",
+  photoCloseSlot: "जवळून",
+  photoMoreSlot: "आणखी जोडा",
+  orderTitle: "ऑर्डर",
+  orderNotFound: "ऑर्डर सापडली नाही.",
+  inquiryNotFound: "घाऊक चौकशी सापडली नाही.",
+  statusLabel: "स्थिती",
+  paymentLabel: "पेमेंट",
+  acceptQuestion: "ही ऑर्डर स्वीकारायची का?",
+  noOrdersSubtitle: "खरेदीदारांनी घेतल्यावर ऑर्डर येथे दिसतील.",
+  noInquiriesSubtitle: "घाऊक चौकशी आल्यावर येथे दिसेल.",
+  canMakeInDaysLabel: "त्या दिवसांत बनू शकतात",
+  daysNeededLabel: "लागणारे दिवस",
+  myWorkTitle: "माझे काम",
+  myWorkSubtitle: "कला, हातमाग, मजुरी",
+  myStoryCardsTitle: "माझी कथा कार्ड्स",
+  helpTitle: "मदत",
+  nameLabel: "नाव",
+  villageLabel: "गाव",
+  craftLabel: "कला",
+  hourlyWageLabel: "तासाची मजुरी (₹)",
+  savedSuccess: "जतन झाले.",
+  privacyVoiceHeading: "तुमचा आवाज",
+  privacyVoiceBody: "तुमचे बोलणे समजण्यासाठी पाठवले जाते आणि लिखित स्वरूपात ठेवले जाते.",
+  privacyHaanHeading: "तुमचा होकार",
+  privacyHaanBody: "प्रत्येक हो आणि नाही नोंदवले जाते. ते पुसता येत नाही.",
+  privacyBuyersHeading: "खरेदीदार काय पाहतात",
+  privacyBuyersBody: "तुमचे नाव, गाव, कथा आणि फोटो. फोन नंबर नाही.",
+  helpQ1: "नवीन वस्तू कशी टाकावी?",
+  helpA1: "माइक दाबा आणि त्याबद्दल सांगा.",
+  helpQ2: "किंमत बदलायची आहे?",
+  helpA2: "'नाही' म्हणा, मग तुमची किंमत सांगा.",
+  helpQ3: "विचारल्याशिवाय काही विकले जाईल का?",
+  helpA3: "नाही. प्रत्येक काम तुमच्या होकारानंतरच.",
+  cardsEmpty: "अद्याप कोणतेही कथा कार्ड प्रसिद्ध झालेले नाही.",
+  cardScanHint: "स्कॅन केल्यावर तुमची कथा उघडेल",
+  openStoryBtn: "कथा पहा",
+  signOutConfirmTitle: "बाहेर पडायचे का?",
+  signOutConfirmBody: "फोनवर जतन केलेले आवाज न पाठवता काढले जातील.",
+  signOutConfirmYes: "हो, बाहेर पडा",
+  signOutConfirmNo: "नाही, राहू द्या",
 };
 
-const TABLES: Record<"en-IN" | "hi-IN" | "mr-IN", ChromeStrings> = {
+const TABLES: Record<SupportedLocale, ChromeStrings> = {
   "en-IN": EN_STRINGS,
   "hi-IN": HI_STRINGS,
   "mr-IN": MR_STRINGS,
+  "ta-IN": TA_STRINGS,
+  "bn-IN": BN_STRINGS,
+  "te-IN": TE_STRINGS,
+  "gu-IN": GU_STRINGS,
 };
 
 export function normalizeLocale(locale?: string | null): SupportedLocale {
@@ -605,10 +971,7 @@ export function normalizeLocale(locale?: string | null): SupportedLocale {
 }
 
 export function getChromeStrings(locale?: string | null): ChromeStrings {
-  const normalized = normalizeLocale(locale);
-  if (normalized === "hi-IN") return TABLES["hi-IN"];
-  if (normalized === "mr-IN") return TABLES["mr-IN"];
-  return TABLES["en-IN"];
+  return TABLES[normalizeLocale(locale)];
 }
 
 export function toHtmlLang(locale?: string | null): string {
@@ -622,4 +985,33 @@ export function getLanguageOption(locale?: string | null): LanguageOption {
   return (
     ALL_LANGUAGE_OPTIONS.find((item) => item.code === normalized) ?? ENGLISH_OPTION
   );
+}
+
+export function getStoredLocale(): SupportedLocale | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (!raw) return null;
+    return normalizeLocale(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredLocale(locale: SupportedLocale): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+  } catch {
+    // Ignore storage quota / privacy mode failures.
+  }
+}
+
+export function clearStoredLocale(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(LOCALE_STORAGE_KEY);
+  } catch {
+    // Ignore storage failures.
+  }
 }

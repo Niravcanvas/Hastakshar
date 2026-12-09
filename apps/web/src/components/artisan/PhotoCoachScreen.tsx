@@ -224,7 +224,7 @@ export function PhotoCoachScreen() {
         {strings.skipToContent}
       </a>
 
-      <div className="flex-1 w-full max-w-md mx-auto px-4 py-4 pt-safe pb-safe flex flex-col justify-between gap-4">
+      <div className="flex-1 w-full max-w-md sm:max-w-lg mx-auto px-4 py-4 pt-safe pb-safe flex flex-col justify-between gap-4">
         <header className="flex items-center justify-between gap-2">
           <Link
             href={backHref}
@@ -239,7 +239,7 @@ export function PhotoCoachScreen() {
           </span>
 
           {piece?.truth_lock_passed ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-neutral-canvas/25 bg-neutral-canvas/10 text-[13px] font-medium text-neutral-canvas">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-neutral-canvas/25 text-[13px] font-medium text-neutral-canvas">
               <Check size={16} strokeWidth={1.75} aria-hidden="true" />
               <span>{strings.truthLockVerified}</span>
             </span>

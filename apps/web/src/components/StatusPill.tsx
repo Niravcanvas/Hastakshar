@@ -4,9 +4,9 @@ import { cn } from "@/lib/utils";
 export type ApprovalStatus = "haan" | "na" | "waiting";
 
 const STATUS_STYLES: Record<ApprovalStatus, string> = {
-  haan: "bg-status-haan-tint border-status-haan/30 text-status-haan",
-  na: "bg-status-na-tint border-status-na/30 text-status-na",
-  waiting: "bg-neutral-sunken border-neutral-line-strong text-neutral-body",
+  haan: "text-status-haan",
+  na: "text-status-na",
+  waiting: "text-neutral-muted",
 };
 
 const DEFAULT_LABELS: Record<ApprovalStatus, string> = {
@@ -29,7 +29,7 @@ export function StatusPill({ status, label, lang, className }: StatusPillProps) 
     <span
       lang={lang}
       className={cn(
-        "inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-[13px] font-medium leading-snug",
+        "inline-flex items-center gap-1.5 text-[13px] font-medium leading-snug",
         STATUS_STYLES[status],
         className
       )}

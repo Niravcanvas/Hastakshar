@@ -12,6 +12,7 @@ import {
   getChromeStrings,
   LANGUAGE_OPTIONS,
   normalizeLocale,
+  setStoredLocale,
   type LanguageOption,
   type SupportedLocale,
 } from "@/lib/i18n";
@@ -19,7 +20,7 @@ import { hasSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 export interface LanguagePickerProps {
-  mode?: "standalone" | "onboarding";
+  mode?: "standalone" | "onboarding" | "signin";
   initialLocale?: string | null;
   onSelectLocale?: (locale: SupportedLocale) => Promise<void> | void;
   embedded?: boolean;
@@ -61,6 +62,7 @@ export function LanguagePicker({
     setErrorMsg(null);
     setSaving(true);
     try {
+      setStoredLocale(code);
       if (onSelectLocale) {
         await onSelectLocale(code);
         return;
@@ -93,7 +95,7 @@ export function LanguagePicker({
   }
 
   const content = (
-    <div className="flex-1 w-full max-w-md mx-auto flex flex-col justify-between gap-6">
+    <div className="flex-1 w-full max-w-md sm:max-w-lg mx-auto flex flex-col justify-between gap-6">
       <div className="space-y-5">
         <div className="space-y-2">
           <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight [text-wrap:balance]">
@@ -102,7 +104,7 @@ export function LanguagePicker({
           <p className="text-lg text-neutral-body leading-snug">{strings.chooseLangSubtitle}</p>
         </div>
 
-        <div role="group" aria-label="Languages" className="grid grid-cols-2 gap-3">
+        <div role="group" aria-label={strings.languageSection} className="grid grid-cols-2 gap-3">
           {LANGUAGE_OPTIONS.map((lang) => {
             const isSelected = selectedCode === lang.code;
             return (
@@ -115,7 +117,7 @@ export function LanguagePicker({
                 className={cn(
                   "min-h-[104px] rounded text-left flex flex-col justify-between gap-3 transition-colors disabled:opacity-60",
                   isSelected
-                    ? "p-4 border-2 border-neutral-ink bg-neutral-surface"
+                    ? "p-4 border-2 border-neutral-ink bg-neutral-canvas"
                     : "p-[17px] border border-neutral-line bg-neutral-canvas hover:border-neutral-line-strong"
                 )}
               >
@@ -141,11 +143,6 @@ export function LanguagePicker({
                   <span className="text-[13px] text-neutral-muted leading-snug">
                     {lang.englishName}
                   </span>
-                  {isSelected ? (
-                    <span className="text-[12px] font-medium text-neutral-ink">
-                      {strings.tapAgain}
-                    </span>
-                  ) : null}
                 </div>
               </button>
             );
@@ -160,7 +157,7 @@ export function LanguagePicker({
           className={cn(
             "w-full min-h-[52px] px-4 py-3 rounded flex items-center justify-between gap-2 text-base font-medium transition-colors disabled:opacity-60",
             selectedCode === ENGLISH_OPTION.code
-              ? "border-2 border-neutral-ink bg-neutral-surface text-neutral-ink"
+              ? "border-2 border-neutral-ink bg-neutral-canvas text-neutral-ink"
               : "border border-neutral-line bg-neutral-canvas text-neutral-body hover:border-neutral-line-strong"
           )}
         >
@@ -225,23 +222,20 @@ export function LanguagePicker({
         {strings.skipToContent}
       </a>
 
-      <header className="w-full max-w-md mx-auto px-4 pt-4 pt-safe flex items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-2 min-h-[48px] text-neutral-ink font-semibold text-lg tracking-tight">
+      <header className="w-full max-w-md sm:max-w-lg mx-auto px-4 pt-4 pt-safe flex items-center justify-between gap-3">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 min-h-[48px] text-neutral-ink font-semibold text-lg tracking-tight"
+        >
           <BrandMark size={22} />
           <span>hastakshar</span>
-        </div>
-        <Link
-          href="/shop"
-          className="inline-flex items-center min-h-[44px] px-3 rounded border border-neutral-line-strong text-sm font-medium text-neutral-ink hover:bg-neutral-surface"
-        >
-          Shop
         </Link>
       </header>
 
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex-1 w-full max-w-md mx-auto px-4 py-6 pb-safe flex flex-col text-lg outline-none"
+        className="flex-1 w-full max-w-md sm:max-w-lg mx-auto px-4 py-6 pb-safe flex flex-col text-lg outline-none"
       >
         {content}
       </main>
