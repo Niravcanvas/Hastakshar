@@ -12,6 +12,8 @@ export function SmoothScroll() {
 
     let lenis: Lenis | null = new Lenis({
       autoRaf: true,
+      lerp: 0.16,
+      wheelMultiplier: 1.2,
       anchors: { offset: -80 },
     });
 
@@ -22,6 +24,8 @@ export function SmoothScroll() {
       } else if (!event.matches && !lenis) {
         lenis = new Lenis({
           autoRaf: true,
+      lerp: 0.16,
+      wheelMultiplier: 1.2,
           anchors: { offset: -80 },
         });
       }
