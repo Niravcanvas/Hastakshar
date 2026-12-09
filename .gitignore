@@ -11,3 +11,7 @@ __pycache__/
 *.pyc
 mess/
 *.tsbuildinfo
+
+# Local signing keys
+keys/
+*.pem
