@@ -37,4 +37,4 @@ Pages are laid out left to right, in columns, so a laptop screen shows content w
 
 ## Illustration page
 
-Page `Illustration` (frame `41:538`): the crayon wordmark (ink and thread colours) and the 20 decorative illustrations, imported from `apps/web/public/` as editable vectors. Regenerate with `python3 tools/brand/crayon.py`, then re-upload.
+Page `Illustration` (frame `41:538`): our crayon wordmark and 13 Open Doodles drawings (CC0, accents recoloured to thread colours), imported from `apps/web/public/` as editable vectors. Sources and changes: `apps/web/public/illustrations/LICENSE-NOTES.md`.
