@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, BadgeCheck, ShieldCheck, Volume2 } from "lucide-react";
+import { BadgeCheck, FileCheck, MapPin, Package, ShieldCheck } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
-import { Button, LinkButton } from "@/components/Button";
+import { LinkButton } from "@/components/Button";
 import { CraftTag } from "@/components/CraftTag";
-import { StatusPill } from "@/components/StatusPill";
+import { StoryVoiceBox } from "@/components/store/StoryVoiceBox";
+import { getDemoProduct } from "@/components/store/demoCatalog";
 import { formatRupees } from "@/lib/format";
 
 export const metadata: Metadata = {
-  title: "Provenance story",
+  title: "Story card",
 };
 
 interface PageProps {
@@ -17,93 +18,127 @@ interface PageProps {
 
 export default async function StoryPage({ params }: PageProps) {
   const { id } = await params;
+  const piece = getDemoProduct(id);
 
   return (
-    <div lang="en" className="min-h-dvh flex flex-col bg-neutral-canvas text-neutral-body">
+    <div lang="en" className="min-h-dvh bg-neutral-canvas text-neutral-body flex flex-col">
       <a href="#main-content" className="skip-link visually-hidden">
         Skip to story content
       </a>
 
-      <header className="border-b border-neutral-line bg-neutral-canvas pt-safe">
-        <div className="max-w-2xl mx-auto px-4 min-h-[60px] flex items-center justify-between gap-3">
+      <div className="w-full max-w-[390px] mx-auto flex-1 flex flex-col sm:border-x sm:border-neutral-line bg-neutral-canvas">
+        {/* Top bar: wordmark + Demo piece pill */}
+        <header className="border-b border-neutral-line bg-neutral-canvas px-4 min-h-[56px] flex items-center justify-between gap-3 pt-safe">
           <Link
             href="/shop"
-            className="inline-flex items-center gap-2 min-h-[48px] text-neutral-ink font-semibold text-lg"
+            className="inline-flex items-center gap-2 min-h-[44px] text-neutral-ink font-semibold text-base tracking-tight"
           >
-            <BrandMark size={22} />
+            <BrandMark size={20} />
             <span>hastakshar</span>
           </Link>
-          <LinkButton href={`/shop/${id}`} variant="secondary">
-            <ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
-            <span>View piece</span>
-          </LinkButton>
-        </div>
-      </header>
-
-      <main id="main-content" tabIndex={-1} className="flex-1 w-full max-w-2xl mx-auto px-4 py-8 space-y-6 outline-none">
-        <header className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <CraftTag label="Sambalpuri Ikat" thread="lac" />
-            <StatusPill status="haan" label="Verified by Hastakshar" />
-          </div>
-          <h1 className="text-3xl font-semibold text-neutral-ink leading-tight">
-            Indigo Double-Ikat Cotton Dupatta
-          </h1>
-          <p className="text-base text-neutral-body">
-            Made by <strong className="text-neutral-ink font-medium">Meera Devi</strong> · Bargarh
-            cluster, Odisha
-          </p>
+          <span className="inline-flex items-center px-2.5 py-1 rounded border border-neutral-line bg-neutral-sunken text-[13px] font-medium text-neutral-muted">
+            Demo piece
+          </span>
         </header>
 
-        <section aria-label="Maker voice story" className="border border-neutral-line rounded p-5 bg-neutral-surface space-y-4">
-          <Button variant="primary" fullWidth>
-            <Volume2 size={20} strokeWidth={1.75} aria-hidden="true" />
-            <span>Play artisan greeting</span>
-          </Button>
-          <blockquote lang="hi" className="text-lg text-neutral-ink font-medium">
-            “मेरा नाम मीरा देवी है। यह दुपट्टा मैंने बिना बिजली के करघे पर प्राकृतिक नील के रंग से बुना है।”
-          </blockquote>
-          <p className="text-base text-neutral-body">
-            “My name is Meera Devi. I wove this dupatta on a hand pit-loom using natural indigo
-            dye.”
-          </p>
-        </section>
+        <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col outline-none">
+          {/* 240 px photo placeholder full width */}
+          <div className="w-full h-[240px] bg-neutral-surface border-b border-neutral-line flex flex-col items-center justify-center px-4 text-center">
+            <span className="text-4xl font-medium text-neutral-muted select-none" aria-hidden="true">
+              {piece.title.charAt(0)}
+            </span>
+            <span className="mt-2 text-[13px] text-neutral-muted">
+              Photo placeholder · {piece.craft}
+            </span>
+          </div>
 
-        <section aria-label="Verified provenance" className="border border-neutral-line rounded p-5 space-y-4">
-          <h2 className="text-xl font-semibold text-neutral-ink inline-flex items-center gap-2">
-            <ShieldCheck size={20} strokeWidth={1.75} className="text-status-haan" aria-hidden="true" />
-            <span>Pehchaan provenance record</span>
-          </h2>
+          <div className="p-4 space-y-5 flex-1 flex flex-col">
+            {/* Title + maker/cluster */}
+            <header className="space-y-1.5">
+              <h1 className="text-[26px] font-semibold text-neutral-ink leading-tight">
+                {piece.title}
+              </h1>
+              <p className="inline-flex items-center gap-1.5 text-sm text-neutral-muted">
+                <MapPin size={16} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+                <span>
+                  {piece.makerName} · {piece.clusterFull}
+                </span>
+              </p>
+            </header>
 
-          <ul className="space-y-2.5 text-base">
-            <li className="flex items-start gap-2">
-              <BadgeCheck size={20} strokeWidth={1.75} className="shrink-0 mt-0.5 text-status-haan" aria-hidden="true" />
-              <span>Evidence: 3 workshop photos + spoken yarn details</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <BadgeCheck size={20} strokeWidth={1.75} className="shrink-0 mt-0.5 text-status-haan" aria-hidden="true" />
-              <span className="tabular-nums">
-                Maker-approved price: {formatRupees(2600)} (Proposal #41)
-              </span>
-            </li>
-          </ul>
+            {/* Voice box */}
+            <StoryVoiceBox
+              headline={piece.voiceHeadline}
+              subtitle={piece.voiceSubtitle}
+              makerName={piece.makerName}
+            />
 
-          <dl className="pt-3 border-t border-neutral-line grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-            <div>
-              <dt className="text-neutral-muted">Piece ID</dt>
-              <dd className="font-medium text-neutral-ink">{id}</dd>
+            {/* CraftTags: ikat (indigo) and handwoven (neem) */}
+            <div className="flex flex-wrap items-center gap-2">
+              <CraftTag label={piece.craft.toLowerCase()} thread={piece.thread} />
+              <CraftTag label={piece.secondaryTag.label} thread={piece.secondaryTag.thread} />
             </div>
-            <div>
-              <dt className="text-neutral-muted">Signature status (shell)</dt>
-              <dd className="font-medium text-status-haan">Ed25519 verified placeholder</dd>
-            </div>
-          </dl>
-        </section>
-      </main>
 
-      <footer className="border-t border-neutral-line py-6 px-4 text-center text-sm text-neutral-muted pb-safe">
-        <span lang="hi">हस्ताक्षर</span> · hastakshar provenance card
-      </footer>
+            {/* Verified block between hairlines */}
+            <section
+              id="verified"
+              aria-label="Verified provenance"
+              className="border-y border-neutral-line py-4 space-y-2.5"
+            >
+              <h2 className="visually-hidden">Verification status</h2>
+              <ul className="space-y-2.5 text-sm">
+                <li className="flex items-start gap-2.5">
+                  <BadgeCheck
+                    size={18}
+                    strokeWidth={1.75}
+                    className="shrink-0 mt-0.5 text-status-haan"
+                    aria-hidden="true"
+                  />
+                  <span className="font-medium text-status-haan">Verified handmade</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <ShieldCheck
+                    size={18}
+                    strokeWidth={1.75}
+                    className="shrink-0 mt-0.5 text-neutral-ink"
+                    aria-hidden="true"
+                  />
+                  <span className="text-neutral-ink">
+                    Signature valid · key {piece.signatureKeyShort}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <FileCheck
+                    size={18}
+                    strokeWidth={1.75}
+                    className="shrink-0 mt-0.5 text-neutral-ink"
+                    aria-hidden="true"
+                  />
+                  <span className="text-neutral-body">
+                    Every claim comes from {piece.pronounPossessive} photos or{" "}
+                    {piece.pronounPossessive} words
+                  </span>
+                </li>
+              </ul>
+            </section>
+
+            {/* Bottom CTAs */}
+            <div className="mt-auto pt-1 space-y-2.5 pb-safe">
+              <Link
+                href={`/shop/${piece.id}`}
+                className="inline-flex items-center justify-center gap-2 w-full min-h-[56px] px-5 py-3 rounded bg-neutral-ink text-neutral-canvas border border-neutral-ink hover:bg-neutral-body text-base font-medium tabular-nums transition-colors duration-150"
+              >
+                <span>Buy · {formatRupees(piece.priceInr)}</span>
+              </Link>
+
+              <LinkButton href="/inquiry" variant="secondary" fullWidth>
+                <Package size={18} strokeWidth={1.75} aria-hidden="true" />
+                <span>Send a bulk inquiry</span>
+              </LinkButton>
+            </div>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

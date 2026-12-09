@@ -1,99 +1,118 @@
 import type { Metadata } from "next";
-import { Globe, MapPin, Pencil, User } from "lucide-react";
-import { Button } from "@/components/Button";
+import Link from "next/link";
+import { ChevronRight, Globe, MapPin, ShieldCheck, User } from "lucide-react";
 import { CraftTag } from "@/components/CraftTag";
-import { MicButton } from "@/components/MicButton";
-import { StatusPill } from "@/components/StatusPill";
+import { DemoDataPill } from "@/components/artisan/DemoDataPill";
 import { formatRupees } from "@/lib/format";
 
 export const metadata: Metadata = {
   title: "Profile",
 };
 
-const LANGUAGES = [
-  { code: "hi", label: "हिन्दी", name: "Hindi", active: true },
-  { code: "ta", label: "தமிழ்", name: "Tamil", active: false },
-  { code: "bn", label: "বাংলা", name: "Bengali", active: false },
-  { code: "en", label: "English", name: "English", active: false },
-] as const;
-
 export default function ProfilePage() {
   return (
-    <div lang="en" className="space-y-6">
-      <header className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
+    <div className="space-y-6">
+      <header className="space-y-1">
+        <div className="flex items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 text-sm text-neutral-muted">
             <User size={16} strokeWidth={1.75} aria-hidden="true" />
-            <span>Maker record</span>
+            <span>
+              <span lang="hi">मैं</span> · Maker profile
+            </span>
           </div>
-          <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">
-            Meera Devi
-          </h1>
-          <p lang="hi" className="text-neutral-muted">
-            मीरा देवी
-          </p>
+          <DemoDataPill />
         </div>
-        <MicButton label="Speak" />
+
+        <h1
+          lang="hi"
+          className="text-[28px] font-semibold text-neutral-ink leading-tight"
+        >
+          मीरा देवी
+        </h1>
+        <p className="text-base text-neutral-muted">Meera Devi</p>
       </header>
 
-      <section aria-label="Workshop details" className="border border-neutral-line rounded p-5 space-y-4">
+      <section
+        aria-label="Workshop details"
+        className="border border-neutral-line rounded bg-neutral-canvas p-4 space-y-4"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CraftTag label="Sambalpuri Ikat" thread="lac" />
-          <StatusPill status="haan" label="Verified cluster" />
+          <span className="inline-flex items-center gap-1.5 text-sm text-neutral-muted">
+            <MapPin size={16} strokeWidth={1.75} aria-hidden="true" />
+            <span>Bargarh, Odisha</span>
+          </span>
         </div>
 
-        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-base tabular-nums">
+        <dl className="grid grid-cols-2 gap-4 pt-3 border-t border-neutral-line tabular-nums">
           <div>
-            <dt className="text-sm text-neutral-muted inline-flex items-center gap-1.5">
-              <MapPin size={16} strokeWidth={1.75} aria-hidden="true" />
-              <span>Cluster</span>
-            </dt>
-            <dd className="font-medium text-neutral-ink mt-0.5">Bargarh, Odisha</dd>
+            <dt className="text-sm text-neutral-muted">Loom pace</dt>
+            <dd className="text-lg font-medium text-neutral-ink mt-0.5">
+              1 pit loom · 4 days
+            </dd>
           </div>
           <div>
-            <dt className="text-sm text-neutral-muted">Looms &amp; pace</dt>
-            <dd className="font-medium text-neutral-ink mt-0.5">1 pit loom · 4 days / piece</dd>
-          </div>
-          <div>
-            <dt className="text-sm text-neutral-muted">Fair hourly wage</dt>
-            <dd className="font-medium text-neutral-ink mt-0.5">{formatRupees(95)} / hr</dd>
+            <dt className="text-sm text-neutral-muted">Fair wage</dt>
+            <dd className="text-lg font-medium text-neutral-ink mt-0.5">
+              {formatRupees(95)} / hr
+            </dd>
           </div>
         </dl>
-
-        <Button variant="secondary" fullWidth>
-          <Pencil size={20} strokeWidth={1.75} aria-hidden="true" />
-          <span>Update workshop details</span>
-        </Button>
       </section>
 
-      <section aria-label="Voice language" className="border border-neutral-line rounded p-5 space-y-3">
-        <h2 className="text-xl font-semibold text-neutral-ink inline-flex items-center gap-2">
-          <Globe size={20} strokeWidth={1.75} aria-hidden="true" />
-          <span>Spoken language</span>
+      <section aria-label="Language setting" className="space-y-2">
+        <h2 className="text-[13px] font-medium text-neutral-muted">
+          <span lang="hi">भाषा</span> · Language
         </h2>
-        <div className="grid grid-cols-2 gap-3">
-          {LANGUAGES.map((langItem) => (
-            <button
-              key={langItem.code}
-              type="button"
-              lang={langItem.code}
-              aria-pressed={langItem.active}
-              className={
-                langItem.active
-                  ? "min-h-[48px] px-4 py-3 rounded bg-neutral-ink text-neutral-canvas border border-neutral-ink text-left font-medium"
-                  : "min-h-[48px] px-4 py-3 rounded bg-neutral-canvas text-neutral-ink border border-neutral-line-strong hover:border-neutral-ink text-left font-medium"
-              }
-            >
-              <span className="block text-base">{langItem.label}</span>
+        <Link
+          href="/"
+          className="flex items-center justify-between gap-3 min-h-[60px] p-4 rounded border border-neutral-line bg-neutral-canvas hover:border-neutral-line-strong transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <Globe
+              size={20}
+              strokeWidth={1.75}
+              className="text-neutral-ink shrink-0"
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
               <span
-                lang="en"
-                className={langItem.active ? "text-[13px] text-neutral-line" : "text-[13px] text-neutral-muted"}
+                lang="hi"
+                className="block text-lg font-medium text-neutral-ink leading-snug"
               >
-                {langItem.name}
+                हिन्दी
               </span>
-            </button>
-          ))}
-        </div>
+              <span className="block text-sm text-neutral-muted">
+                Hindi · Tap to change language
+              </span>
+            </div>
+          </div>
+
+          <ChevronRight
+            size={20}
+            strokeWidth={1.75}
+            className="text-neutral-muted shrink-0"
+            aria-hidden="true"
+          />
+        </Link>
+      </section>
+
+      <section
+        aria-label="Voice and privacy"
+        className="border border-neutral-line rounded bg-neutral-surface p-4 space-y-2"
+      >
+        <h2 className="text-lg font-semibold text-neutral-ink inline-flex items-center gap-2">
+          <ShieldCheck size={20} strokeWidth={1.75} aria-hidden="true" />
+          <span>Voice and privacy</span>
+        </h2>
+        <p lang="hi" className="text-lg text-neutral-body">
+          आपकी आवाज़ फ़ोन पर सुरक्षित रहती है। आपकी “हाँ” के बिना कोई कीमत, प्रकाशन या
+          सौदा तय नहीं होता।
+        </p>
+        <p className="text-sm text-neutral-muted">
+          Voice notes stay saved on your phone until sent. Nothing is priced,
+          published, or accepted without your spoken Haan.
+        </p>
       </section>
     </div>
   );

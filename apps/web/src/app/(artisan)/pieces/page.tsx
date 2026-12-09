@@ -1,105 +1,210 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Layers } from "lucide-react";
-import { CraftTag, type ThreadName } from "@/components/CraftTag";
-import { MicButton } from "@/components/MicButton";
-import { StatusPill, type ApprovalStatus } from "@/components/StatusPill";
-import { formatRupees } from "@/lib/format";
+import { BadgeCheck, ChevronRight, Clock, Package, Pencil, Plus } from "lucide-react";
+import { DemoDataPill } from "@/components/artisan/DemoDataPill";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Pieces",
 };
 
-interface SamplePiece {
+type PieceStatusKind = "waiting" | "draft" | "live" | "sold";
+
+interface PieceRow {
   id: string;
-  title: string;
-  craft: string;
-  thread: ThreadName;
-  status: ApprovalStatus;
-  statusLabel: string;
-  priceInr: number;
-  floorInr: number;
+  name: string;
+  thumbLabel: string;
+  statusKind: PieceStatusKind;
+  statusText: string;
+  href: string;
 }
 
-const SAMPLE_PIECES: SamplePiece[] = [
+interface PieceGroup {
+  sectionLabel: string;
+  items: readonly PieceRow[];
+}
+
+const PIECE_GROUPS: readonly PieceGroup[] = [
   {
-    id: "ikat-dupatta-01",
-    title: "Indigo Double-Ikat Cotton Dupatta",
-    craft: "Sambalpuri Ikat",
-    thread: "lac",
-    status: "waiting",
-    statusLabel: "Waiting",
-    priceInr: 2600,
-    floorInr: 1450,
+    sectionLabel: "आपके जवाब का इंतज़ार",
+    items: [
+      {
+        id: "ikat-dupatta-01",
+        name: "इकत दुपट्टा",
+        thumbLabel: "इकत",
+        statusKind: "waiting",
+        statusText: "कीमत · हाँ या ना?",
+        href: "/talk/proposal",
+      },
+    ],
   },
   {
-    id: "jamdani-stole-02",
-    title: "Handspun Muslin Jamdani Stole",
-    craft: "Dhakai Jamdani",
-    thread: "turmeric",
-    status: "haan",
-    statusLabel: "Haan · Published",
-    priceInr: 4200,
-    floorInr: 2500,
+    sectionLabel: "ड्राफ़्ट",
+    items: [
+      {
+        id: "jamdani-saree-02",
+        name: "जामदानी साड़ी",
+        thumbLabel: "जामदानी",
+        statusKind: "draft",
+        statusText: "फ़ोटो चाहिए",
+        href: "/talk/photos",
+      },
+    ],
   },
   {
-    id: "tussar-saree-03",
-    title: "Unbleached Tussar Temple Border Saree",
-    craft: "Tussar Weave",
-    thread: "lac",
-    status: "na",
-    statusLabel: "Na · Price held",
-    priceInr: 7800,
-    floorInr: 5400,
+    sectionLabel: "बिक्री पर",
+    items: [
+      {
+        id: "kantha-stole-03",
+        name: "कांथा स्टोल",
+        thumbLabel: "कांथा",
+        statusKind: "live",
+        statusText: "लाइव · ₹3,200",
+        href: "/pieces/kantha-stole-03",
+      },
+    ],
+  },
+  {
+    sectionLabel: "बिक गए",
+    items: [
+      {
+        id: "bandhani-dupatta-04",
+        name: "बांधनी दुपट्टा",
+        thumbLabel: "बांधनी",
+        statusKind: "sold",
+        statusText: "भेज दिया",
+        href: "/pieces/bandhani-dupatta-04",
+      },
+    ],
   },
 ];
 
+function StatusIcon({ kind }: { kind: PieceStatusKind }) {
+  switch (kind) {
+    case "waiting":
+      return (
+        <Clock
+          size={16}
+          strokeWidth={1.75}
+          className="text-neutral-muted shrink-0"
+          aria-hidden="true"
+        />
+      );
+    case "draft":
+      return (
+        <Pencil
+          size={16}
+          strokeWidth={1.75}
+          className="text-neutral-muted shrink-0"
+          aria-hidden="true"
+        />
+      );
+    case "live":
+      return (
+        <BadgeCheck
+          size={16}
+          strokeWidth={1.75}
+          className="text-status-haan shrink-0"
+          aria-hidden="true"
+        />
+      );
+    case "sold":
+      return (
+        <Package
+          size={16}
+          strokeWidth={1.75}
+          className="text-neutral-muted shrink-0"
+          aria-hidden="true"
+        />
+      );
+  }
+}
+
 export default function PiecesPage() {
   return (
-    <div lang="en" className="space-y-6">
-      <header className="flex items-start justify-between gap-4">
+    <div className="space-y-6">
+      <header className="flex items-center justify-between gap-3">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 text-sm text-neutral-muted">
-            <Layers size={16} strokeWidth={1.75} aria-hidden="true" />
-            <span>Your catalogue</span>
+          <div className="flex items-center gap-2">
+            <span className="text-[13px] font-medium text-neutral-muted">My pieces</span>
+            <DemoDataPill />
           </div>
-          <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">Pieces</h1>
+          <h1
+            lang="hi"
+            className="text-[28px] font-semibold text-neutral-ink leading-tight"
+          >
+            मेरे टुकड़े
+          </h1>
         </div>
-        <MicButton label="Add piece" />
+
+        <Link
+          href="/talk/photos"
+          className="inline-flex items-center justify-center gap-1.5 min-h-[48px] min-w-[48px] px-3.5 rounded bg-neutral-ink text-neutral-canvas border border-neutral-ink hover:bg-neutral-body text-sm font-medium transition-colors shrink-0"
+        >
+          <Plus size={20} strokeWidth={1.75} aria-hidden="true" />
+          <span lang="hi">नया</span>
+        </Link>
       </header>
 
-      <ul className="space-y-3" aria-label="Craft pieces">
-        {SAMPLE_PIECES.map((piece) => (
-          <li key={piece.id}>
-            <Link
-              href={`/pieces/${piece.id}`}
-              className="block rounded border border-neutral-line bg-neutral-canvas hover:border-neutral-line-strong p-4 space-y-3 min-h-[48px] transition-colors"
+      <div className="space-y-6">
+        {PIECE_GROUPS.map((group) => (
+          <section key={group.sectionLabel} className="space-y-2">
+            <h2
+              lang="hi"
+              className="text-[13px] font-medium text-neutral-muted"
             >
-              <div className="flex items-center justify-between gap-2">
-                <CraftTag label={piece.craft} thread={piece.thread} />
-                <StatusPill status={piece.status} label={piece.statusLabel} />
-              </div>
+              {group.sectionLabel}
+            </h2>
 
-              <h2 className="text-xl font-semibold text-neutral-ink leading-snug">{piece.title}</h2>
+            <ul className="divide-y divide-neutral-line border-y border-neutral-line">
+              {group.items.map((item) => (
+                <li key={item.id}>
+                  <Link
+                    href={item.href}
+                    className="flex items-center gap-3 py-3.5 min-h-[76px] -mx-4 px-4 hover:bg-neutral-surface transition-colors"
+                  >
+                    <div
+                      aria-hidden="true"
+                      className="w-14 h-14 rounded border border-neutral-line bg-neutral-surface shrink-0 flex items-center justify-center"
+                    >
+                      <span lang="hi" className="text-xs font-medium text-neutral-muted">
+                        {item.thumbLabel}
+                      </span>
+                    </div>
 
-              <div className="flex items-center justify-between gap-3 pt-1 border-t border-neutral-line text-base">
-                <div className="tabular-nums">
-                  <span className="font-semibold text-neutral-ink">
-                    {formatRupees(piece.priceInr)}
-                  </span>
-                  <span className="text-sm text-neutral-muted ml-2">
-                    Floor {formatRupees(piece.floorInr)}
-                  </span>
-                </div>
-                <span className="inline-flex items-center gap-1 text-sm font-medium text-thread-indigo-ink">
-                  <span>Open</span>
-                  <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
-                </span>
-              </div>
-            </Link>
-          </li>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <span
+                        lang="hi"
+                        className="block text-[17px] font-medium text-neutral-ink leading-snug"
+                      >
+                        {item.name}
+                      </span>
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1.5 text-sm tabular-nums",
+                          item.statusKind === "live"
+                            ? "text-status-haan font-medium"
+                            : "text-neutral-muted"
+                        )}
+                      >
+                        <StatusIcon kind={item.statusKind} />
+                        <span lang="hi">{item.statusText}</span>
+                      </span>
+                    </div>
+
+                    <ChevronRight
+                      size={20}
+                      strokeWidth={1.75}
+                      className="shrink-0 text-neutral-muted"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
-      </ul>
+      </div>
     </div>
   );
 }

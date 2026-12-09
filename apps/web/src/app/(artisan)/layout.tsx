@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { ArtisanShell } from "@/components/ArtisanShell";
+import { ArtisanChrome } from "@/components/artisan/ArtisanChrome";
 
 export default function ArtisanLayout({ children }: { children: ReactNode }) {
-  return <ArtisanShell>{children}</ArtisanShell>;
+  return <ArtisanChrome>{children}</ArtisanChrome>;
 }
