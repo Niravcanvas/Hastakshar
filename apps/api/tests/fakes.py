@@ -155,6 +155,8 @@ class InMemoryDB:
         self.otp_challenges: dict[UUID, dict[str, Any]] = {}
         self.auth_sessions: dict[UUID, dict[str, Any]] = {}
         self.pieces: dict[UUID, dict[str, Any]] = {}
+        self.inquiries: dict[UUID, dict[str, Any]] = {}
+        self.orders: dict[UUID, dict[str, Any]] = {}
         self.comparables: list[dict[str, Any]] = []
         self.provenance: list[dict[str, Any]] = []
         self.proposals: dict[UUID, dict[str, Any]] = {}
@@ -162,6 +164,8 @@ class InMemoryDB:
         self.sessions: dict[UUID, dict[str, Any]] = {}
         self.messages: list[dict[str, Any]] = []
         self.agent_events: list[dict[str, Any]] = []
+        self.qr_scans: list[dict[str, Any]] = []
+        self.state_wages: dict[str, dict[str, Any]] = {}
 
     def add_comparable(
         self,
@@ -258,6 +262,8 @@ class FakeConn:
             copy.deepcopy(self.db.otp_challenges),
             copy.deepcopy(self.db.auth_sessions),
             copy.deepcopy(self.db.pieces),
+            copy.deepcopy(self.db.inquiries),
+            copy.deepcopy(self.db.orders),
             copy.deepcopy(self.db.comparables),
             copy.deepcopy(self.db.provenance),
             copy.deepcopy(self.db.proposals),
@@ -265,6 +271,10 @@ class FakeConn:
             copy.deepcopy(self.db.sessions),
             copy.deepcopy(self.db.messages),
             copy.deepcopy(self.db.agent_events),
+            copy.deepcopy(self.db.orders),
+            copy.deepcopy(self.db.inquiries),
+            copy.deepcopy(self.db.qr_scans),
+            copy.deepcopy(self.db.state_wages),
         )
         self.in_transaction += 1
         try:
@@ -275,6 +285,8 @@ class FakeConn:
                 self.db.otp_challenges,
                 self.db.auth_sessions,
                 self.db.pieces,
+                self.db.inquiries,
+                self.db.orders,
                 self.db.comparables,
                 self.db.provenance,
                 self.db.proposals,
@@ -282,6 +294,10 @@ class FakeConn:
                 self.db.sessions,
                 self.db.messages,
                 self.db.agent_events,
+                self.db.orders,
+                self.db.inquiries,
+                self.db.qr_scans,
+                self.db.state_wages,
             ) = snapshot
             self.rolled_back_tx_count += 1
             raise
@@ -561,6 +577,157 @@ class FakeConn:
                 return FakeCursor([row])
             return FakeCursor([])
 
+        if "FROM proposals AS p WHERE p.artisan_id = %s AND p.kind = 'order_accept'" in normalized:
+            aid, order_id_str = args
+            matches = [
+                p
+                for p in self.db.proposals.values()
+                if p["artisan_id"] == aid
+                and p["kind"] == "order_accept"
+                and p["status"] == "approved"
+                and str((p.get("payload") or {}).get("order_id") or "") == str(order_id_str)
+                and any(
+                    app["proposal_id"] == p["id"]
+                    and app["artisan_id"] == aid
+                    and app["decision"] == "HAAN"
+                    and app["payload_hash"] == p["payload_hash"]
+                    for app in self.db.approvals
+                )
+            ]
+            matches.sort(
+                key=lambda r: (r.get("decided_at") or r["created_at"], r["created_at"]),
+                reverse=True,
+            )
+            return FakeCursor(matches[:1])
+
+        if normalized.startswith("INSERT INTO inquiries"):
+            aid, pid, buyer, qty, offered_price_inr, requested_days, audit = args
+            piece = self.db.pieces.get(pid)
+            if piece is None or piece["artisan_id"] != aid:
+                raise psycopg.errors.ForeignKeyViolation(
+                    "inquiries_piece_id_artisan_fkey violation"
+                )
+            now = datetime.now(UTC)
+            row = {
+                "id": uuid4(),
+                "piece_id": pid,
+                "artisan_id": aid,
+                "buyer": buyer,
+                "qty": qty,
+                "offered_price_inr": Decimal(str(offered_price_inr)),
+                "requested_days": requested_days,
+                "capacity_audit": copy.deepcopy(audit),
+                "counter_offer": None,
+                "status": "PENDING",
+                "created_at": now,
+                "updated_at": now,
+            }
+            self.db.inquiries[row["id"]] = row
+            return FakeCursor([row])
+
+        if "FROM inquiries WHERE id = %s AND artisan_id = %s" in normalized:
+            inq_id, aid = args
+            row = self.db.inquiries.get(inq_id)
+            if row is not None and row["artisan_id"] == aid:
+                return FakeCursor([row])
+            return FakeCursor([])
+
+        if "FROM inquiries WHERE artisan_id = %s" in normalized:
+            aid = args[0]
+            status_val = args[1] if len(args) > 1 else None
+            rows = [
+                inq
+                for inq in self.db.inquiries.values()
+                if inq["artisan_id"] == aid
+                and (status_val is None or inq["status"] == status_val)
+            ]
+            rows.sort(key=lambda r: r["created_at"], reverse=True)
+            return FakeCursor(rows)
+
+        if normalized.startswith("UPDATE inquiries SET status = %s"):
+            status_val, inq_id, aid = args
+            row = self.db.inquiries.get(inq_id)
+            if row is None or row["artisan_id"] != aid:
+                return FakeCursor([])
+            row["status"] = status_val
+            row["updated_at"] = datetime.now(UTC)
+            return FakeCursor([row])
+
+        if normalized.startswith("UPDATE inquiries SET counter_offer = %s"):
+            if "capacity_audit = %s" in normalized:
+                offer, audit, inq_id, aid = args
+            else:
+                offer, inq_id, aid = args
+                audit = None
+            row = self.db.inquiries.get(inq_id)
+            if row is None or row["artisan_id"] != aid:
+                return FakeCursor([])
+            row["counter_offer"] = copy.deepcopy(offer)
+            if audit is not None:
+                row["capacity_audit"] = copy.deepcopy(audit)
+            row["updated_at"] = datetime.now(UTC)
+            return FakeCursor([row])
+
+        if normalized.startswith("INSERT INTO orders"):
+            aid, pid, buyer, amount_inr, channel = args
+            piece = self.db.pieces.get(pid)
+            if piece is None or piece["artisan_id"] != aid:
+                raise psycopg.errors.ForeignKeyViolation(
+                    "orders_piece_id_artisan_fkey violation"
+                )
+            now = datetime.now(UTC)
+            row = {
+                "id": uuid4(),
+                "piece_id": pid,
+                "artisan_id": aid,
+                "buyer": buyer,
+                "amount_inr": Decimal(str(amount_inr)),
+                "channel": channel,
+                "status": "PENDING",
+                "created_at": now,
+                "updated_at": now,
+            }
+            self.db.orders[row["id"]] = row
+            return FakeCursor([row])
+
+        if "FROM orders WHERE id = %s AND artisan_id = %s" in normalized:
+            ord_id, aid = args
+            row = self.db.orders.get(ord_id)
+            if row is not None and row["artisan_id"] == aid:
+                if normalized.startswith("SELECT status FROM orders"):
+                    return FakeCursor([{"status": row["status"]}])
+                return FakeCursor([row])
+            return FakeCursor([])
+
+        if "FROM orders WHERE artisan_id = %s" in normalized:
+            aid = args[0]
+            status_val = args[1] if len(args) > 1 else None
+            rows = [
+                ord_row
+                for ord_row in self.db.orders.values()
+                if ord_row["artisan_id"] == aid
+                and (status_val is None or ord_row["status"] == status_val)
+            ]
+            rows.sort(key=lambda r: r["created_at"], reverse=True)
+            return FakeCursor(rows)
+
+        if normalized.startswith("UPDATE orders SET status = %s"):
+            to_status, ord_id, aid, expected_current = args
+            row = self.db.orders.get(ord_id)
+            if row is None or row["artisan_id"] != aid or row["status"] != expected_current:
+                return FakeCursor([])
+            ranks = {"PENDING": 0, "ACCEPTED": 1, "DISPATCHED": 2, "DELIVERED": 3}
+            old_rank = ranks.get(row["status"], -1)
+            new_rank = ranks.get(to_status, -1)
+            if old_rank == 3 or old_rank < 0 or new_rank != old_rank + 1:
+                raise psycopg.errors.RaiseException(
+                    "orders: backward or skipped status change is not permitted "
+                    f"({row['status']} -> {to_status})"
+                )
+            row["status"] = to_status
+            row["updated_at"] = datetime.now(UTC)
+            return FakeCursor([row])
+
         if normalized.startswith("UPDATE proposals SET status = %s"):
             status_val, prop_id, aid, _ = args
             prop = self.db.proposals.get(prop_id)
@@ -662,6 +829,18 @@ class FakeConn:
             return FakeCursor([row])
 
         if "FROM comparables WHERE" in normalized:
+            if "GROUP BY craft" in normalized:
+                hide_fx = bool(args[0])
+                counts: dict[str, int] = {}
+                for c in self.db.comparables:
+                    if hide_fx and c.get("is_fixture"):
+                        continue
+                    counts[c["craft"]] = counts.get(c["craft"], 0) + 1
+                rows = [{"craft": k, "count": v} for k, v in counts.items()]
+                rows.sort(key=lambda r: (-r["count"], r["craft"]))
+                return FakeCursor(rows)
+            if "ORDER BY created_at DESC, id DESC LIMIT %s" in normalized:
+                return self._query_admin_comparables(normalized, args)
             return self._query_comparables(normalized, args)
 
         if normalized.startswith("INSERT INTO comparables"):
@@ -716,6 +895,71 @@ class FakeConn:
 
         if "FROM agent_events AS ev" in normalized:
             return self._query_admin_trace(normalized, args)
+
+        if "FROM artisans AS art WHERE art.id = %s" in normalized:
+            return self._query_admin_artisan_detail(args[0])
+
+        if (
+            "SELECT id, title, stage, price_inr, updated_at FROM pieces WHERE artisan_id = %s"
+            in normalized
+        ):
+            aid, lim = args[0], int(args[1])
+            rows = [dict(p) for p in self.db.pieces.values() if p["artisan_id"] == aid]
+            rows.sort(key=lambda r: (r["updated_at"], str(r["id"])), reverse=True)
+            return FakeCursor(rows[:lim])
+
+        if (
+            "SELECT id, agent_name, latency_ms, input_text, output_text, created_at "
+            "FROM agent_events" in normalized
+        ):
+            aid, lim = args[0], int(args[1])
+            rows = [dict(e) for e in self.db.agent_events if e["artisan_id"] == aid]
+            rows.sort(key=lambda r: (r["created_at"], str(r["id"])), reverse=True)
+            return FakeCursor(rows[:lim])
+
+        if "FROM pieces AS pc JOIN artisans AS art ON art.id = pc.artisan_id" in normalized:
+            if "pc.claims <> '[]'::jsonb" in normalized:
+                return self._query_admin_pieces_with_claims(normalized)
+            if "WHERE pc.id = %s" in normalized:
+                return self._query_admin_piece_detail(args[0])
+            return self._query_admin_pieces(normalized, args)
+
+        if "FROM proposals AS pr WHERE pr.piece_id = %s" in normalized:
+            return self._query_admin_piece_proposals(args[0])
+
+        if "FROM provenance WHERE piece_id = %s ORDER BY created_at DESC" in normalized:
+            pid = args[0]
+            matches = [dict(p) for p in self.db.provenance if p["piece_id"] == pid]
+            matches.sort(key=lambda r: (r["created_at"], str(r["id"])), reverse=True)
+            return FakeCursor(matches[:1])
+
+        if "FROM provenance AS pv JOIN pieces AS pc" in normalized:
+            return self._query_admin_provenance(normalized, args)
+
+        if "FROM qr_scans AS qs" in normalized:
+            return self._query_admin_qr_scans_4d(bool(args[0]))
+
+        if "FROM orders AS ord JOIN pieces AS pc" in normalized:
+            return self._query_admin_orders(normalized, args)
+
+        if "FROM inquiries AS inq JOIN pieces AS pc" in normalized:
+            return self._query_admin_inquiries(normalized, args)
+
+        if "FROM state_wages ORDER BY state ASC" in normalized:
+            rows = [dict(w) for w in self.db.state_wages.values()]
+            rows.sort(key=lambda r: r["state"])
+            return FakeCursor(rows)
+
+        if normalized.startswith("INSERT INTO state_wages"):
+            state, rate, source, observed_at = args
+            row = {
+                "state": state,
+                "skilled_min_wage_inr_hr": rate,
+                "source": source,
+                "observed_at": observed_at,
+            }
+            self.db.state_wages[state] = row
+            return FakeCursor([row])
 
         raise AssertionError(f"Unhandled SQL in FakeConn: {normalized}")
 
@@ -982,6 +1226,318 @@ class FakeConn:
             ):
                 continue
             rows.append(ev)
+        rows.sort(key=lambda r: (r["created_at"], str(r["id"])), reverse=True)
+        return FakeCursor(rows[:limit])
+
+    def _query_admin_artisan_detail(self, target_id: UUID) -> FakeCursor:
+        art = self.db.artisans.get(target_id)
+        if art is None:
+            return FakeCursor([])
+        art_pieces = [p for p in self.db.pieces.values() if p["artisan_id"] == target_id]
+        art_props = [p for p in self.db.proposals.values() if p["artisan_id"] == target_id]
+        art_orders = [o for o in self.db.orders.values() if o["artisan_id"] == target_id]
+        art_scans = [s for s in self.db.qr_scans if s["artisan_id"] == target_id]
+        row = {
+            **art,
+            "pieces_count": len(art_pieces),
+            "published_count": sum(1 for p in art_pieces if p["stage"] == "PUBLISHED"),
+            "proposals_total": len(art_props),
+            "proposals_answered": sum(
+                1 for p in art_props if p["status"] in ("approved", "rejected")
+            ),
+            "orders_count": len(art_orders),
+            "card_scans_count": len(art_scans),
+        }
+        return FakeCursor([row])
+
+    def _query_admin_pieces(self, sql: str, args: tuple[Any, ...]) -> FakeCursor:
+        hide_fx = "pc.is_fixture = FALSE" in sql
+        idx = 0
+        stage_filter = None
+        q_filter = None
+        cursor_pair = None
+        if "pc.stage = %s" in sql:
+            stage_filter = str(args[idx])
+            idx += 1
+        if "ILIKE %s" in sql:
+            raw_pattern = str(args[idx])
+            q_filter = raw_pattern.strip("%").replace("\\%", "%").replace("\\_", "_").lower()
+            idx += 4
+        if "(pc.updated_at, pc.id) < (%s, %s)" in sql:
+            cursor_pair = (args[idx], args[idx + 1])
+            idx += 2
+        limit = int(args[idx])
+
+        rows: list[dict[str, Any]] = []
+        for pc in self.db.pieces.values():
+            art = self.db.artisans.get(pc["artisan_id"])
+            if art is None:
+                continue
+            if hide_fx and (pc.get("is_fixture") or art.get("is_fixture")):
+                continue
+            if stage_filter and pc["stage"] != stage_filter:
+                continue
+            if q_filter:
+                hay = " ".join(
+                    str(v or "")
+                    for v in (
+                        pc.get("title"),
+                        art.get("name_en"),
+                        art.get("name_native"),
+                        art.get("craft"),
+                    )
+                ).lower()
+                if q_filter not in hay:
+                    continue
+            if cursor_pair is not None and (pc["updated_at"], str(pc["id"])) >= (
+                cursor_pair[0],
+                str(cursor_pair[1]),
+            ):
+                continue
+            rows.append(
+                {
+                    **pc,
+                    "artisan_name_en": art.get("name_en"),
+                    "artisan_name_native": art.get("name_native"),
+                }
+            )
+        rows.sort(key=lambda r: (r["updated_at"], str(r["id"])), reverse=True)
+        return FakeCursor(rows[:limit])
+
+    def _query_admin_piece_detail(self, piece_id: UUID) -> FakeCursor:
+        pc = self.db.pieces.get(piece_id)
+        if pc is None:
+            return FakeCursor([])
+        art = self.db.artisans.get(pc["artisan_id"])
+        if art is None:
+            return FakeCursor([])
+        return FakeCursor(
+            [
+                {
+                    **pc,
+                    "artisan_name_en": art.get("name_en"),
+                    "artisan_name_native": art.get("name_native"),
+                    "artisan_wage_rate_inr_hr": art.get("wage_rate_inr_hr"),
+                }
+            ]
+        )
+
+    def _query_admin_piece_proposals(self, piece_id: UUID) -> FakeCursor:
+        rows: list[dict[str, Any]] = []
+        for pr in self.db.proposals.values():
+            if pr.get("piece_id") != piece_id:
+                continue
+            aps = [
+                a
+                for a in self.db.approvals
+                if a["proposal_id"] == pr["id"] and a["artisan_id"] == pr["artisan_id"]
+            ]
+            aps.sort(key=lambda a: a["created_at"], reverse=True)
+            rows.append(
+                {
+                    **pr,
+                    "latest_decision": aps[0]["decision"] if aps else None,
+                }
+            )
+        rows.sort(key=lambda r: (r["created_at"], str(r["id"])), reverse=True)
+        return FakeCursor(rows)
+
+    def _query_admin_pieces_with_claims(self, sql: str) -> FakeCursor:
+        hide_fx = "pc.is_fixture = FALSE" in sql
+        rows: list[dict[str, Any]] = []
+        for pc in self.db.pieces.values():
+            if not pc.get("claims"):
+                continue
+            art = self.db.artisans.get(pc["artisan_id"])
+            if art is None:
+                continue
+            if hide_fx and (pc.get("is_fixture") or art.get("is_fixture")):
+                continue
+            rows.append(
+                {
+                    **pc,
+                    "artisan_name_en": art.get("name_en"),
+                    "artisan_name_native": art.get("name_native"),
+                }
+            )
+        rows.sort(key=lambda r: (r["updated_at"], str(r["id"])), reverse=True)
+        return FakeCursor(rows)
+
+    def _query_admin_provenance(self, sql: str, args: tuple[Any, ...]) -> FakeCursor:
+        hide_fx = "pc.is_fixture = FALSE" in sql
+        cursor_pair = (args[0], args[1]) if "(pv.created_at, pv.id) < (%s, %s)" in sql else None
+        limit = int(args[-1])
+        rows: list[dict[str, Any]] = []
+        for pv in self.db.provenance:
+            pc = self.db.pieces.get(pv["piece_id"])
+            art = self.db.artisans.get(pv["artisan_id"])
+            if pc is None or art is None:
+                continue
+            if hide_fx and (pc.get("is_fixture") or art.get("is_fixture")):
+                continue
+            if cursor_pair is not None and (pv["created_at"], str(pv["id"])) >= (
+                cursor_pair[0],
+                str(cursor_pair[1]),
+            ):
+                continue
+            scans = sum(1 for s in self.db.qr_scans if s["piece_id"] == pv["piece_id"])
+            rows.append(
+                {
+                    **pv,
+                    "piece_title": pc.get("title"),
+                    "artisan_name_en": art.get("name_en"),
+                    "artisan_name_native": art.get("name_native"),
+                    "scans": scans,
+                }
+            )
+        rows.sort(key=lambda r: (r["created_at"], str(r["id"])), reverse=True)
+        return FakeCursor(rows[:limit])
+
+    def _query_admin_qr_scans_4d(self, hide_fx: bool) -> FakeCursor:
+        cutoff = datetime.now(UTC) - timedelta(days=4)
+        counts: dict[date, int] = {}
+        for s in self.db.qr_scans:
+            if s["scanned_at"] < cutoff:
+                continue
+            pc = self.db.pieces.get(s["piece_id"])
+            art = self.db.artisans.get(s["artisan_id"])
+            if pc is None or art is None:
+                continue
+            if hide_fx and (pc.get("is_fixture") or art.get("is_fixture")):
+                continue
+            d = s["scanned_at"].astimezone(UTC).date()
+            counts[d] = counts.get(d, 0) + 1
+        rows = [{"day": d, "count": c} for d, c in sorted(counts.items())]
+        return FakeCursor(rows)
+
+    def _query_admin_orders(self, sql: str, args: tuple[Any, ...]) -> FakeCursor:
+        hide_fx = "pc.is_fixture = FALSE" in sql
+        idx = 0
+        status_filter = None
+        q_filter = None
+        cursor_pair = None
+        if "ord.status = %s" in sql:
+            status_filter = str(args[idx])
+            idx += 1
+        if "ILIKE %s" in sql:
+            raw_pattern = str(args[idx])
+            q_filter = raw_pattern.strip("%").replace("\\%", "%").replace("\\_", "_").lower()
+            idx += 3
+        if "(ord.created_at, ord.id) < (%s, %s)" in sql:
+            cursor_pair = (args[idx], args[idx + 1])
+            idx += 2
+        limit = int(args[idx])
+
+        rows: list[dict[str, Any]] = []
+        for ord_row in self.db.orders.values():
+            pc = self.db.pieces.get(ord_row["piece_id"])
+            art = self.db.artisans.get(ord_row["artisan_id"])
+            if pc is None or art is None:
+                continue
+            if hide_fx and (pc.get("is_fixture") or art.get("is_fixture")):
+                continue
+            if status_filter and ord_row["status"] != status_filter:
+                continue
+            if q_filter:
+                hay = " ".join(
+                    str(v or "")
+                    for v in (pc.get("title"), art.get("name_en"), ord_row.get("buyer"))
+                ).lower()
+                if q_filter not in hay:
+                    continue
+            if cursor_pair is not None and (ord_row["created_at"], str(ord_row["id"])) >= (
+                cursor_pair[0],
+                str(cursor_pair[1]),
+            ):
+                continue
+            rows.append(
+                {
+                    **ord_row,
+                    "piece_title": pc.get("title"),
+                    "artisan_name_en": art.get("name_en"),
+                    "artisan_name_native": art.get("name_native"),
+                }
+            )
+        rows.sort(key=lambda r: (r["created_at"], str(r["id"])), reverse=True)
+        return FakeCursor(rows[:limit])
+
+    def _query_admin_inquiries(self, sql: str, args: tuple[Any, ...]) -> FakeCursor:
+        hide_fx = "pc.is_fixture = FALSE" in sql
+        idx = 0
+        status_filter = None
+        cursor_pair = None
+        if "inq.status = %s" in sql:
+            status_filter = str(args[idx])
+            idx += 1
+        if "(inq.created_at, inq.id) < (%s, %s)" in sql:
+            cursor_pair = (args[idx], args[idx + 1])
+            idx += 2
+        limit = int(args[idx])
+
+        rows: list[dict[str, Any]] = []
+        for inq in self.db.inquiries.values():
+            pc = self.db.pieces.get(inq["piece_id"])
+            art = self.db.artisans.get(inq["artisan_id"])
+            if pc is None or art is None:
+                continue
+            if hide_fx and (pc.get("is_fixture") or art.get("is_fixture")):
+                continue
+            if status_filter and inq["status"] != status_filter:
+                continue
+            if cursor_pair is not None and (inq["created_at"], str(inq["id"])) >= (
+                cursor_pair[0],
+                str(cursor_pair[1]),
+            ):
+                continue
+            rows.append(
+                {
+                    **inq,
+                    "piece_title": pc.get("title"),
+                    "cost_floor_inr": pc.get("cost_floor_inr"),
+                    "looms": art.get("looms"),
+                    "days_per_piece_default": art.get("days_per_piece_default"),
+                }
+            )
+        rows.sort(key=lambda r: (r["created_at"], str(r["id"])), reverse=True)
+        return FakeCursor(rows[:limit])
+
+    def _query_admin_comparables(self, sql: str, args: tuple[Any, ...]) -> FakeCursor:
+        hide_fx = "is_fixture = FALSE" in sql
+        idx = 0
+        craft_filter = None
+        q_filter = None
+        cursor_pair = None
+        if "LOWER(craft) = LOWER(%s)" in sql:
+            craft_filter = str(args[idx]).lower()
+            idx += 1
+        if "ILIKE %s" in sql:
+            raw_pattern = str(args[idx])
+            q_filter = raw_pattern.strip("%").replace("\\%", "%").replace("\\_", "_").lower()
+            idx += 4
+        if "(created_at, id) < (%s, %s)" in sql:
+            cursor_pair = (args[idx], args[idx + 1])
+            idx += 2
+        limit = int(args[idx])
+
+        rows: list[dict[str, Any]] = []
+        for c in self.db.comparables:
+            if hide_fx and c.get("is_fixture"):
+                continue
+            if craft_filter and str(c["craft"]).lower() != craft_filter:
+                continue
+            if q_filter:
+                hay = " ".join(
+                    str(v or "")
+                    for v in (c.get("craft"), c.get("material"), c.get("size"), c.get("source"))
+                ).lower()
+                if q_filter not in hay:
+                    continue
+            if cursor_pair is not None and (c["created_at"], str(c["id"])) >= (
+                cursor_pair[0],
+                str(cursor_pair[1]),
+            ):
+                continue
+            rows.append(dict(c))
         rows.sort(key=lambda r: (r["created_at"], str(r["id"])), reverse=True)
         return FakeCursor(rows[:limit])
 

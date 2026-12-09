@@ -5,7 +5,8 @@ import contextlib
 import hashlib
 import inspect
 import json
-from collections.abc import AsyncIterator, Callable, Iterator, Mapping
+import logging
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -294,6 +295,47 @@ def decode_cursor(cursor: str) -> tuple[datetime, UUID]:
         ) from exc
 
 
+def format_timestamp(value: Any) -> str:
+    """Format a timestamp value as a UTC ISO-8601 string."""
+    return _format_timestamp(value)
+
+
+def _normalize_utc_dt(value: Any) -> datetime:
+    if isinstance(value, datetime):
+        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+    parsed = datetime.fromisoformat(str(value))
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+
+
+def paginate_rows(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    limit: int,
+    cursor: str | None,
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Sort rows newest-first by (created_at, id) and return (page, next_cursor)."""
+    rows_sorted = sorted(
+        (dict(row) for row in rows),
+        key=lambda row: (_normalize_utc_dt(row["created_at"]), str(row["id"])),
+        reverse=True,
+    )
+    if cursor is not None and cursor.strip():
+        cursor_ts, cursor_id = decode_cursor(cursor.strip())
+        rows_sorted = [
+            row
+            for row in rows_sorted
+            if (_normalize_utc_dt(row["created_at"]), str(row["id"])) < (cursor_ts, str(cursor_id))
+        ]
+    page_rows = rows_sorted[:limit]
+    has_more = len(rows_sorted) > limit
+    next_cursor = (
+        encode_cursor(page_rows[-1]["created_at"], page_rows[-1]["id"])
+        if has_more and page_rows
+        else None
+    )
+    return page_rows, next_cursor
+
+
 def get_settings() -> Settings:
     """Return cached application settings."""
     return config_get_settings()
@@ -563,6 +605,45 @@ async def check_rate_limit(
             "upstream_unavailable",
             "Rate limiter unavailable",
         ) from exc
+
+
+_DEPS_LOGGER = logging.getLogger(__name__)
+
+
+async def read_idempotent_json(redis: Any, cache_key: str) -> dict[str, Any] | None:
+    """Read a cached idempotency payload from Redis, returning None on miss or error."""
+    if redis is None:
+        return None
+    try:
+        raw = redis.get(cache_key)
+        if inspect.isawaitable(raw):
+            raw = await raw
+        if raw is None:
+            return None
+        decoded = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
+        parsed = json.loads(decoded)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        _DEPS_LOGGER.warning("Redis idempotency read failed; proceeding without cache")
+        return None
+
+
+async def write_idempotent_json(
+    redis: Any,
+    cache_key: str,
+    payload: dict[str, Any],
+    *,
+    ttl_seconds: int = 86_400,
+) -> None:
+    """Store an idempotency payload in Redis, ignoring transient cache failures."""
+    if redis is None:
+        return
+    try:
+        res = redis.set(cache_key, json.dumps(payload), ex=ttl_seconds)
+        if inspect.isawaitable(res):
+            await res
+    except Exception:
+        _DEPS_LOGGER.warning("Redis idempotency write failed; response returned uncached")
 
 
 ConnDep = Annotated[Any, Depends(get_conn)]

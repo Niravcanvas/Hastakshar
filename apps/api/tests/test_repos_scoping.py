@@ -263,6 +263,12 @@ def test_all_scoped_repo_functions_filter_by_artisan_id_and_parameterize() -> No
     record_call(proposals, "get", conn, lambda: proposals.get(conn, aid, prop_id))
     record_call(
         proposals,
+        "find_approved_order_accept",
+        conn,
+        lambda: proposals.find_approved_order_accept(conn, aid, ord_id),
+    )
+    record_call(
+        proposals,
         "mark_decided",
         conn,
         lambda: proposals.mark_decided(conn, aid, prop_id, "approved"),

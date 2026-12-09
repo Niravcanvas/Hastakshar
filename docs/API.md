@@ -80,8 +80,21 @@ Behaviour that clients may rely on: if a proposal is pending, the next utterance
 
 ## Inquiries and orders (M4)
 
-`POST /public/inquiries` (public, rate limited) `{piece_id, buyer_name, buyer_contact, qty, offered_unit_price_inr, requested_days}` → `201`. `GET /inquiries`, `GET /inquiries/{id}` (artisan). Counter-offers are proposals, never direct writes.
-`POST /public/checkout` (public) creates a Razorpay **test-mode** order `{piece_id, buyer_name, buyer_contact}` → `{razorpay_order_id, amount_inr, mock: false, test_mode: true}`. `POST /webhooks/razorpay` verifies the signature. `GET /orders`, `POST /orders/{id}/advance` `{to}` (requires an approved `order_accept` proposal for acceptance; later steps forward-only).
+- `POST /public/inquiries` (*public*, rate limited: 5 per client IP per 10 min; supports `Idempotency-Key`) `{piece_id, buyer_name, buyer_contact, qty, offered_unit_price_inr, requested_days}` → `201 {id, piece_id, status, created_at}`. Published pieces only (`404` otherwise); `artisan_id` is always derived from the piece. Computes read-only `capacity_audit`; counter-offers are proposals, never direct writes.
+- `GET /inquiries` (artisan, paginated `limit`/`cursor`, optional `?status=`) → `{items: [Inquiry], next_cursor}`.
+- `GET /inquiries/{id}` (artisan, `404` if not the artisan's) → `Inquiry`.
+
+```json
+Inquiry = {"id","piece_id","buyer","qty","offered_price_inr","requested_days","capacity_audit","counter_offer": {...}|null,"status","created_at","updated_at"}
+```
+
+- `POST /public/checkout` (public) creates a Razorpay **test-mode** order `{piece_id, buyer_name, buyer_contact}` → `{razorpay_order_id, amount_inr, mock: false, test_mode: true}`. `POST /webhooks/razorpay` verifies the signature.
+- `GET /orders` (artisan, paginated `limit`/`cursor`, optional `?status=`) → `{items: [Order], next_cursor}`.
+- `POST /orders/{id}/advance` (artisan, supports `Idempotency-Key`) `{to}` → `Order`. Acceptance (`PENDING` → `ACCEPTED`) requires an `approved` `order_accept` proposal with a matching `HAAN` approval whose payload names that `order_id` (`409` otherwise); later steps (`ACCEPTED` → `DISPATCHED` → `DELIVERED`) are forward-only (`409` on backward/skipped moves, `404` if not the artisan's).
+
+```json
+Order = {"id","piece_id","buyer","amount_inr","channel","status","piece_title": string|null,"created_at","updated_at"}
+```
 
 ## Public
 
@@ -89,7 +102,18 @@ Behaviour that clients may rely on: if a proposal is pending, the next utterance
 
 ## Admin (admin role)
 
-`GET /admin/overview` → counts computed from the database: `{proposals_total, proposals_approved_before_execution, executions_without_matching_haan, below_floor_blocked, median_reply_ms, fixtures_hidden}`. `GET /admin/approvals?limit=` , `GET /admin/agent-trace?turn_id=`, `GET /admin/artisans`. Admin role comes from `ADMIN_PHONES` allowlist in env.
+Admin role comes from `ADMIN_PHONES` allowlist in env (anonymous → `401`, non-admin → `403`).
+
+- `GET /admin/overview` → counts computed from the database: `{proposals_total, proposals_approved_before_execution, executions_without_matching_haan, below_floor_blocked, median_reply_ms, fixtures_hidden}`.
+- `GET /admin/approvals?limit=&cursor=&hide_fixtures=`, `GET /admin/agent-trace?turn_id=&limit=&cursor=`.
+- `GET /admin/artisans?limit=&cursor=&hide_fixtures=`, `GET /admin/artisans/{id}` (profile, masked phone, counts, pieces, recent activity).
+- `GET /admin/pieces?stage=&q=&limit=&cursor=&hide_fixtures=`, `GET /admin/pieces/{id}` (claims with evidence/listed flags, cost breakdown, proposal history, provenance summary).
+- `GET /admin/claims?evidence=none&limit=&cursor=&hide_fixtures=` → `{pieces_held, claims_without_evidence, published_with_unsupported, items, next_cursor}`.
+- `GET /admin/provenance?limit=&cursor=&hide_fixtures=` → `{items, signing_key, scans_last_4_days, next_cursor}` (Ed25519 signature check status + QR scan counts).
+- `GET /admin/orders?status=&q=&limit=&cursor=&hide_fixtures=` (masked buyer), `GET /admin/inquiries?status=&limit=&cursor=&hide_fixtures=` (capacity audit + bulk floor).
+- `GET /admin/comparables?craft=&q=&limit=&cursor=&hide_fixtures=` → `{items, coverage, next_cursor}`.
+- `GET /admin/wages`, `PUT /admin/wages` `{state, rate_inr_hr, source, observed_on}` (upserts `state_wages`, positive finite rate).
+- `GET /admin/settings` → non-secret runtime flags, `configured` booleans, masked admin phones, and code-computed guardrail constants.
 
 ## Health
 

@@ -1,8 +1,244 @@
-from fastapi import APIRouter, HTTPException, status
+from __future__ import annotations
+
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+import psycopg.errors
+from fastapi import APIRouter, Header, Query, status
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict
+
+from app.db.repos import approvals, orders, pieces, proposals
+from app.deps import (
+    ArtisanDep,
+    ConnDep,
+    ConnFactoryDep,
+    RedisDep,
+    api_error,
+    decimal_str,
+    format_timestamp,
+    paginate_rows,
+    read_idempotent_json,
+    tx_context,
+    write_idempotent_json,
+)
+from app.domain.approval import Approval as DomainApproval
+from app.domain.approval import Decision, can_execute, payload_hash
+from app.domain.approval import Proposal as DomainProposal
 
 router = APIRouter(prefix="/api/v1/orders", tags=["orders"])
 
+_NEXT_ORDER_STATUS: dict[str, str] = {
+    "PENDING": "ACCEPTED",
+    "ACCEPTED": "DISPATCHED",
+    "DISPATCHED": "DELIVERED",
+}
 
-@router.get("")
-def orders_placeholder() -> None:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="not implemented")
+
+class OrderOut(BaseModel):
+    """Artisan-scoped order payload matching web OrderSchema."""
+
+    id: str
+    piece_id: str
+    buyer: str
+    amount_inr: str
+    channel: str
+    status: str
+    piece_title: str | None
+    created_at: str
+    updated_at: str
+
+
+class OrderListResponse(BaseModel):
+    """Paginated list of orders."""
+
+    items: list[OrderOut]
+    next_cursor: str | None
+
+
+class AdvanceOrderRequest(BaseModel):
+    """Request body for POST /api/v1/orders/{id}/advance."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    to: Literal["PENDING", "ACCEPTED", "DISPATCHED", "DELIVERED"]
+
+
+def _serialize_order(row: dict[str, Any], *, piece_title: str | None) -> OrderOut:
+    return OrderOut(
+        id=str(row["id"]),
+        piece_id=str(row["piece_id"]),
+        buyer=str(row["buyer"]),
+        amount_inr=decimal_str(row["amount_inr"]) or "0",
+        channel=str(row["channel"]),
+        status=str(row["status"]),
+        piece_title=piece_title,
+        created_at=format_timestamp(row["created_at"]),
+        updated_at=format_timestamp(row.get("updated_at") or row["created_at"]),
+    )
+
+
+def _require_order_accept_approval(
+    conn: Any,
+    artisan_id: UUID,
+    order: dict[str, Any],
+) -> None:
+    order_id = UUID(str(order["id"]))
+    prop = proposals.find_approved_order_accept(conn, artisan_id, order_id)
+    if prop is None:
+        raise api_error(
+            status.HTTP_409_CONFLICT,
+            "conflict",
+            "Order acceptance requires an approved order_accept proposal",
+        )
+
+    payload = prop.get("payload")
+    if not isinstance(payload, dict) or str(payload.get("order_id") or "") != str(order_id):
+        raise api_error(
+            status.HTTP_409_CONFLICT,
+            "conflict",
+            "Approved order_accept proposal does not name this order",
+        )
+
+    prop_piece_id = prop.get("piece_id")
+    if prop_piece_id is not None and UUID(str(prop_piece_id)) != UUID(str(order["piece_id"])):
+        raise api_error(
+            status.HTTP_409_CONFLICT,
+            "conflict",
+            "Approved order_accept proposal references a different piece",
+        )
+
+    app_rows = approvals.list_for_proposal(conn, artisan_id, UUID(str(prop["id"])))
+    matching_haan = next(
+        (
+            app
+            for app in app_rows
+            if app.get("decision") == Decision.HAAN.value
+            and app.get("payload_hash") == prop.get("payload_hash")
+        ),
+        None,
+    )
+    if matching_haan is None or not can_execute(
+        DomainProposal(
+            status=str(prop["status"]),
+            payload_hash=str(prop["payload_hash"]),
+        ),
+        DomainApproval(
+            decision=Decision.HAAN,
+            payload_hash=str(matching_haan["payload_hash"]),
+        ),
+        payload,
+    ):
+        raise api_error(
+            status.HTTP_409_CONFLICT,
+            "conflict",
+            "Order acceptance failed HAAN approval verification",
+        )
+
+
+@router.get("", response_model=OrderListResponse)
+def list_orders(
+    artisan: ArtisanDep,
+    conn: ConnDep,
+    status_filter: Annotated[str | None, Query(alias="status")] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[str | None, Query()] = None,
+) -> OrderListResponse:
+    """List orders belonging to the authenticated artisan, newest first."""
+    clean_status = status_filter.strip() if status_filter and status_filter.strip() else None
+    try:
+        rows = orders.list_for_artisan(conn, artisan.id, status=clean_status)
+    except ValueError as exc:
+        raise api_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "validation_error",
+            str(exc),
+        ) from exc
+
+    page_rows, next_cursor = paginate_rows(rows, limit=limit, cursor=cursor)
+    titles_by_piece: dict[str, str | None] = {}
+    if page_rows:
+        for piece_row in pieces.list_for_artisan(conn, artisan.id):
+            titles_by_piece[str(piece_row["id"])] = piece_row.get("title")
+
+    return OrderListResponse(
+        items=[
+            _serialize_order(row, piece_title=titles_by_piece.get(str(row["piece_id"])))
+            for row in page_rows
+        ],
+        next_cursor=next_cursor,
+    )
+
+
+@router.post("/{order_id}/advance", response_model=OrderOut)
+async def advance_order(
+    order_id: UUID,
+    body: AdvanceOrderRequest,
+    artisan: ArtisanDep,
+    conn_factory: ConnFactoryDep,
+    redis: RedisDep,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> OrderOut | JSONResponse:
+    """Advance an artisan's order by one forward step, gating acceptance on HAAN approval."""
+    clean_key = idempotency_key.strip() if idempotency_key and idempotency_key.strip() else None
+    cache_key = (
+        f"idempotency:order_advance:{artisan.id}:{order_id}:{clean_key}" if clean_key else None
+    )
+    req_hash = payload_hash({"order_id": str(order_id), "to": body.to})
+
+    if cache_key is not None:
+        cached = await read_idempotent_json(redis, cache_key)
+        if cached is not None:
+            if cached.get("body_hash") != req_hash:
+                raise api_error(
+                    status.HTTP_409_CONFLICT,
+                    "conflict",
+                    "Idempotency-Key reused with different request payload",
+                )
+            cached_resp = cached.get("response")
+            if isinstance(cached_resp, dict):
+                return JSONResponse(status_code=status.HTTP_200_OK, content=cached_resp)
+
+    with conn_factory() as conn:
+        with tx_context(conn):
+            order = orders.get(conn, artisan.id, order_id)
+            if order is None:
+                raise api_error(status.HTTP_404_NOT_FOUND, "not_found", "Order not found")
+
+            current_status = str(order["status"])
+            if _NEXT_ORDER_STATUS.get(current_status) != body.to:
+                raise api_error(
+                    status.HTTP_409_CONFLICT,
+                    "conflict",
+                    f"Cannot advance order from {current_status} to {body.to}",
+                )
+
+            if body.to == "ACCEPTED":
+                _require_order_accept_approval(conn, artisan.id, order)
+
+            try:
+                updated = orders.advance(conn, artisan.id, order_id, body.to)
+            except LookupError as exc:
+                raise api_error(
+                    status.HTTP_404_NOT_FOUND,
+                    "not_found",
+                    "Order not found",
+                ) from exc
+            except (ValueError, psycopg.errors.RaiseException) as exc:
+                raise api_error(
+                    status.HTTP_409_CONFLICT,
+                    "conflict",
+                    str(exc),
+                ) from exc
+
+            piece = pieces.get(conn, artisan.id, UUID(str(updated["piece_id"])))
+            piece_title = piece.get("title") if piece is not None else None
+
+    response = _serialize_order(updated, piece_title=piece_title)
+    if cache_key is not None:
+        await write_idempotent_json(
+            redis,
+            cache_key,
+            {"body_hash": req_hash, "response": response.model_dump(mode="json")},
+        )
+    return response

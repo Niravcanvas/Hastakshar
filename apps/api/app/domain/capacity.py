@@ -40,6 +40,15 @@ def free_capacity(
     return max(0, total - committed_pieces)
 
 
+def days_needed(qty: int, looms: int, days_per_piece: int, committed_pieces: int) -> int:
+    """Return days to weave qty after the pieces already committed."""
+    _require_int(qty, "qty", 1)
+    _require_int(looms, "looms", 1)
+    _require_int(days_per_piece, "days_per_piece", 1)
+    _require_int(committed_pieces, "committed_pieces", 0)
+    return ((committed_pieces + qty + looms - 1) // looms) * days_per_piece
+
+
 def counter_offer(
     qty: int,
     offered_unit_price: Decimal,
@@ -72,8 +81,7 @@ def counter_offer(
         reasons.append("qty_limited_to_capacity")
     else:
         qty_out = qty
-        batches = (committed_pieces + qty + looms - 1) // looms
-        days = batches * days_per_piece
+        days = days_needed(qty, looms, days_per_piece, committed_pieces)
         reasons.append("days_extended_no_capacity")
 
     return Offer(

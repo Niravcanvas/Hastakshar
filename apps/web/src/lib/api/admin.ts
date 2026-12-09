@@ -206,7 +206,7 @@ export const AdminPieceDetailSchema = z.object({
       z.object({
         key: z.string(),
         sha256: z.string(),
-        passed_quality: z.boolean().optional(),
+        passed_quality: z.boolean().nullish(),
       })
     )
     .optional()

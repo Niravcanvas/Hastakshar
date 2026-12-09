@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.domain.capacity import Offer, counter_offer, free_capacity
+from app.domain.capacity import Offer, counter_offer, days_needed, free_capacity
 from app.domain.pricing import min_unit_price
 
 
@@ -136,3 +136,11 @@ def test_counter_offer_rejects_float_and_invalid_qty() -> None:
             days_per_piece=5,
             committed_pieces=0,
         )
+
+
+def test_days_needed_counts_committed_pieces_and_rounds_up_to_a_full_batch() -> None:
+    assert days_needed(qty=5, looms=2, days_per_piece=4, committed_pieces=0) == 12
+    assert days_needed(qty=5, looms=2, days_per_piece=4, committed_pieces=1) == 12
+    assert days_needed(qty=5, looms=2, days_per_piece=4, committed_pieces=2) == 16
+    with pytest.raises(ValueError):
+        days_needed(qty=0, looms=1, days_per_piece=1, committed_pieces=0)

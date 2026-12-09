@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { getPhotoSignedUrl, postAudioTurn } from "@/lib/api/endpoints";
+import { getPhotoSignedUrl, getReadyz, postAudioTurn } from "@/lib/api/endpoints";
 import {
   AdminAgentTraceResponseSchema,
   AdminApprovalSchema,
@@ -169,6 +169,20 @@ describe("API contract schemas & requests", () => {
     const formBody = fetchMock.mock.calls[1]?.[1]?.body as FormData;
     const uploadedAudio = formBody.get("audio") as File;
     expect(uploadedAudio.type).toBe("audio/webm");
+  });
+
+  it("requests /readyz at the root prefix rather than /api/v1/readyz", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ status: "ok", checks: { db: "ok", redis: "ok", storage: "ok" } }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    await getReadyz();
+    const readyzUrl = String(fetchMock.mock.calls[0]?.[0]);
+    expect(readyzUrl).toMatch(/\/readyz$/);
+    expect(readyzUrl).not.toContain("/api/v1/readyz");
   });
 });
 

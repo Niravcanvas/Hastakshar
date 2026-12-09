@@ -89,6 +89,35 @@ def get(
     ).fetchone()
 
 
+def find_approved_order_accept(
+    conn: psycopg.Connection[dict[str, Any]],
+    artisan_id: UUID,
+    order_id: UUID,
+) -> dict[str, Any] | None:
+    """Fetch the latest HAAN-approved order_accept proposal naming order_id."""
+    return conn.execute(
+        """
+        SELECT p.*
+        FROM proposals AS p
+        WHERE p.artisan_id = %s
+          AND p.kind = 'order_accept'
+          AND p.status = 'approved'
+          AND p.payload->>'order_id' = %s
+          AND EXISTS (
+              SELECT 1
+              FROM approvals AS a
+              WHERE a.proposal_id = p.id
+                AND a.artisan_id = p.artisan_id
+                AND a.decision = 'HAAN'
+                AND a.payload_hash = p.payload_hash
+          )
+        ORDER BY p.decided_at DESC NULLS LAST, p.created_at DESC
+        LIMIT 1
+        """,
+        (artisan_id, str(order_id)),
+    ).fetchone()
+
+
 def mark_decided(
     conn: psycopg.Connection[dict[str, Any]],
     artisan_id: UUID,

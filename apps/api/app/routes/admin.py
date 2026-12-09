@@ -6,17 +6,21 @@ import io
 from contextlib import ExitStack
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, File, Query, Request, UploadFile, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from app.agents.base import PROPOSAL_TTL
+from app.db.repos import admin as admin_repo
 from app.db.repos import comparables
 from app.deps import (
     AdminDep,
     ConnDep,
+    SettingsDep,
     api_error,
     compute_onboarded,
     decimal_str,
@@ -27,8 +31,11 @@ from app.deps import (
     get_s3_client,
     get_settings,
     get_storage,
+    load_provenance_public_key,
     mask_phone,
 )
+from app.domain import pricing as pricing_domain
+from app.domain import provenance as provenance_domain
 from app.domain.canonical import to_utc_iso
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -36,6 +43,7 @@ health_router = APIRouter(tags=["health"])
 
 _MAX_CSV_BYTES = 5 * 1024 * 1024
 _REQUIRED_CSV_COLUMNS = frozenset({"craft", "material", "price_inr", "source", "observed_at"})
+_MAX_RECORDING_SECONDS = 25
 
 
 class AdminOverviewResponse(BaseModel):
@@ -548,6 +556,968 @@ async def import_comparables_csv(
         imported += 1
 
     return ComparablesImportResponse(imported=imported, rejected=rejected)
+
+
+def _mask_contact(value: str) -> str:
+    if "@" in value:
+        local, _, domain = value.partition("@")
+        return f"{local[:1]}***@{domain}"
+    if value.startswith("+") or sum(ch.isdigit() for ch in value) >= 6:
+        return mask_phone(value)
+    if len(value) <= 2:
+        return value[:1] + "*" * (len(value) - 1)
+    return f"{value[:2]}{'*' * min(4, len(value) - 2)}"
+
+
+def _mask_buyer(value: str | None) -> str | None:
+    """Mask a stored buyer, which is either a bare value or "name (contact)"."""
+    stripped = (value or "").strip()
+    if not stripped:
+        return None
+    name, sep, contact = stripped.rpartition(" (")
+    if sep and contact.endswith(")"):
+        return f"{_mask_contact(name)} ({_mask_contact(contact[:-1].strip())})"
+    return _mask_contact(stripped)
+
+
+def _optional_cursor(cursor: str | None) -> tuple[datetime | None, UUID | None]:
+    if cursor and cursor.strip():
+        return decode_cursor(cursor.strip())
+    return None, None
+
+
+def _paginate_rows(
+    rows: list[dict[str, Any]],
+    limit: int,
+    ts_key: str,
+    id_key: str = "id",
+) -> tuple[list[dict[str, Any]], str | None]:
+    has_more = len(rows) > limit
+    page = rows[:limit]
+    next_cursor = (
+        encode_cursor(page[-1][ts_key], page[-1][id_key]) if has_more and page else None
+    )
+    return page, next_cursor
+
+
+class AdminArtisanActivity(BaseModel):
+    """Recent agent event entry on an artisan detail page."""
+
+    id: str
+    time: str
+    summary: str
+
+
+class AdminArtisanPieceRow(BaseModel):
+    """Compact piece summary on an artisan detail page."""
+
+    id: str
+    title: str | None
+    stage: str
+    price_inr: str | None
+
+
+class AdminArtisanDetailResponse(AdminArtisanItem):
+    """Detailed artisan view for the admin console."""
+
+    cluster_native: str | None
+    days_per_piece_default: int
+    proposals_answered: int
+    proposals_total: int
+    orders_count: int
+    card_scans_count: int
+    recent_activity: list[AdminArtisanActivity]
+    pieces: list[AdminArtisanPieceRow]
+
+
+@router.get("/artisans/{artisan_id}", response_model=AdminArtisanDetailResponse)
+def admin_artisan_detail(
+    artisan_id: UUID,
+    _admin: AdminDep,
+    conn: ConnDep,
+) -> AdminArtisanDetailResponse:
+    """Return detailed artisan profile, piece list, and recent agent activity."""
+    row = admin_repo.admin_get_artisan_detail(conn, artisan_id)
+    if row is None:
+        raise api_error(status.HTTP_404_NOT_FOUND, "not_found", "Artisan not found")
+
+    pieces = [
+        AdminArtisanPieceRow(
+            id=str(pc["id"]),
+            title=pc.get("title"),
+            stage=str(pc["stage"]),
+            price_inr=decimal_str(pc.get("price_inr")),
+        )
+        for pc in admin_repo.admin_artisan_pieces(conn, artisan_id)
+    ]
+    activity_rows = admin_repo.admin_artisan_recent_activity(conn, artisan_id)
+    recent_activity = [
+        AdminArtisanActivity(
+            id=str(ev["id"]),
+            time=_format_ts(ev["created_at"]),
+            summary=str(ev.get("output_text") or ev.get("input_text") or ev["agent_name"]),
+        )
+        for ev in activity_rows
+    ]
+    return AdminArtisanDetailResponse(
+        id=str(row["id"]),
+        phone_masked=mask_phone(str(row["phone"])),
+        name_native=row.get("name_native"),
+        name_en=row.get("name_en"),
+        locale=str(row.get("locale") or "hi-IN"),
+        village=row.get("village"),
+        cluster=row.get("cluster"),
+        cluster_native=row.get("cluster_native"),
+        craft=row.get("craft"),
+        looms=int(row.get("looms") or 1),
+        days_per_piece_default=int(row.get("days_per_piece_default") or 5),
+        wage_rate_inr_hr=decimal_str(row.get("wage_rate_inr_hr", "75.00")) or "75",
+        onboarded=compute_onboarded(row),
+        is_fixture=bool(row.get("is_fixture", False)),
+        pieces_count=int(row.get("pieces_count") or 0),
+        published_count=int(row.get("published_count") or 0),
+        proposals_answered=int(row.get("proposals_answered") or 0),
+        proposals_total=int(row.get("proposals_total") or 0),
+        orders_count=int(row.get("orders_count") or 0),
+        card_scans_count=int(row.get("card_scans_count") or 0),
+        recent_activity=recent_activity,
+        pieces=pieces,
+        created_at=_format_ts(row["created_at"]),
+    )
+
+
+class AdminPieceRow(BaseModel):
+    """Piece summary row in the admin pieces table."""
+
+    id: str
+    title: str | None
+    artisan_id: str
+    artisan_name: str | None
+    stage: str
+    truth_lock_passed: bool
+    truth_lock_status: str
+    cost_floor_inr: str | None
+    price_inr: str | None
+    updated_at: str
+
+
+class AdminPieceListResponse(BaseModel):
+    """Paginated list of pieces for admin inspection."""
+
+    items: list[AdminPieceRow]
+    next_cursor: str | None
+
+
+def _compute_truth_lock_status(row: dict[str, Any]) -> str:
+    if bool(row.get("truth_lock_passed", False)):
+        return "passed"
+    claims = row.get("claims") or []
+    if any(not (c.get("evidence") or []) for c in claims if isinstance(c, dict)):
+        return "held"
+    return "pending"
+
+
+@router.get("/pieces", response_model=AdminPieceListResponse)
+def admin_pieces(
+    _admin: AdminDep,
+    conn: ConnDep,
+    stage: Annotated[str | None, Query()] = None,
+    q: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[str | None, Query()] = None,
+    hide_fixtures: Annotated[bool, Query()] = True,
+) -> AdminPieceListResponse:
+    """List pieces across artisans with Truth-Lock status and pricing summary."""
+    cursor_ts, cursor_id = _optional_cursor(cursor)
+    rows = admin_repo.admin_list_pieces(
+        conn,
+        stage=stage,
+        q=q,
+        hide_fixtures=hide_fixtures,
+        cursor_ts=cursor_ts,
+        cursor_id=cursor_id,
+        limit=limit,
+    )
+    page, next_cursor = _paginate_rows(rows, limit, "updated_at")
+    items = [
+        AdminPieceRow(
+            id=str(row["id"]),
+            title=row.get("title"),
+            artisan_id=str(row["artisan_id"]),
+            artisan_name=row.get("artisan_name_en") or row.get("artisan_name_native"),
+            stage=str(row["stage"]),
+            truth_lock_passed=bool(row.get("truth_lock_passed", False)),
+            truth_lock_status=_compute_truth_lock_status(row),
+            cost_floor_inr=decimal_str(row.get("cost_floor_inr")),
+            price_inr=decimal_str(row.get("price_inr")),
+            updated_at=_format_ts(row["updated_at"]),
+        )
+        for row in page
+    ]
+    return AdminPieceListResponse(items=items, next_cursor=next_cursor)
+
+
+class AdminPieceClaim(BaseModel):
+    """Truth-Lock claim with evidence status."""
+
+    attribute: str
+    value: str
+    evidence_label: str | None
+    evidence: list[str]
+    listed: bool
+
+
+class AdminPiecePhoto(BaseModel):
+    """Photo metadata on an admin piece detail view."""
+
+    key: str
+    sha256: str
+    passed_quality: bool | None
+
+
+class AdminPieceProposalHistory(BaseModel):
+    """Proposal and decision history entry for a piece."""
+
+    id: str
+    time: str
+    terms: str
+    answer: str
+
+
+class AdminPieceProvenanceSummary(BaseModel):
+    """Provenance signature summary for a piece."""
+
+    signed: bool
+    key_id: str | None
+    signed_at: str | None
+    summary: str | None
+
+
+class AdminPieceDetailResponse(BaseModel):
+    """Full piece audit detail for the admin console."""
+
+    id: str
+    title: str | None
+    artisan_id: str
+    artisan_name: str | None
+    stage: str
+    truth_lock_passed: bool
+    claims: list[AdminPieceClaim]
+    story_native: str | None
+    story_en: str | None
+    craft_terms: list[str]
+    photos_count: int
+    photos: list[AdminPiecePhoto]
+    material_inr: str | None
+    labour_detail: str | None
+    labour_inr: str | None
+    overheads_inr: str | None
+    cost_floor_inr: str | None
+    market_band: dict[str, Any] | None
+    price_inr: str | None
+    proposal_history: list[AdminPieceProposalHistory]
+    provenance_record: AdminPieceProvenanceSummary | None
+
+
+@router.get("/pieces/{piece_id}", response_model=AdminPieceDetailResponse)
+def admin_piece_detail(
+    piece_id: UUID,
+    _admin: AdminDep,
+    conn: ConnDep,
+) -> AdminPieceDetailResponse:
+    """Return full Truth-Lock claims, pricing breakdown, proposals, and provenance for a piece."""
+    row = admin_repo.admin_get_piece_detail(conn, piece_id)
+    if row is None:
+        raise api_error(status.HTTP_404_NOT_FOUND, "not_found", "Piece not found")
+
+    raw_claims = [c for c in (row.get("claims") or []) if isinstance(c, dict)]
+    claims = []
+    for c in raw_claims:
+        ev_list = [str(e) for e in (c.get("evidence") or []) if str(e).strip()]
+        claims.append(
+            AdminPieceClaim(
+                attribute=str(c.get("attribute") or ""),
+                value=str(c.get("value") or ""),
+                evidence_label=", ".join(ev_list) if ev_list else None,
+                evidence=ev_list,
+                listed=bool(ev_list),
+            )
+        )
+
+    raw_photos = [p for p in (row.get("photos") or []) if isinstance(p, dict) and "key" in p]
+    photos = [
+        AdminPiecePhoto(
+            key=str(p["key"]),
+            sha256=str(p.get("sha256") or ""),
+            passed_quality=(
+                bool(p["passed_quality"]) if p.get("passed_quality") is not None else None
+            ),
+        )
+        for p in raw_photos
+    ]
+
+    cost_inputs = row.get("cost_inputs") or {}
+    mat_raw = cost_inputs.get("materials_inr")
+    fin_raw = cost_inputs.get("finishing_inr")
+    hours_raw = cost_inputs.get("loom_hours")
+    ovh_raw = cost_inputs.get("overhead_inr")
+    wage_raw = row.get("artisan_wage_rate_inr_hr")
+
+    material_inr = None
+    if mat_raw is not None or fin_raw is not None:
+        mat_dec = Decimal(str(mat_raw or 0)) + Decimal(str(fin_raw or 0))
+        material_inr = decimal_str(mat_dec)
+
+    labour_inr = None
+    labour_detail = None
+    if hours_raw is not None and wage_raw is not None:
+        hours_dec = Decimal(str(hours_raw))
+        wage_dec = Decimal(str(wage_raw))
+        labour_inr = decimal_str(pricing_domain.ceil_inr(hours_dec * wage_dec))
+        labour_detail = f"{decimal_str(hours_dec)}h @ ₹{decimal_str(wage_dec)}/hr"
+
+    overheads_inr = decimal_str(ovh_raw) if ovh_raw is not None else None
+
+    raw_band = row.get("market_band") or {}
+    market_band = (
+        {
+            "min": decimal_str(raw_band["min"]) or "0",
+            "median": decimal_str(raw_band["median"]) or "0",
+            "p90": decimal_str(raw_band["p90"]) or "0",
+            "n": int(raw_band["n"]),
+        }
+        if isinstance(raw_band, dict)
+        and all(k in raw_band for k in ("min", "median", "p90", "n"))
+        else None
+    )
+
+    proposal_history = [
+        AdminPieceProposalHistory(
+            id=str(pr["id"]),
+            time=_format_ts(pr["created_at"]),
+            terms=str(pr["spoken_summary"]),
+            answer=str(pr.get("latest_decision") or pr["status"]),
+        )
+        for pr in admin_repo.admin_piece_proposals(conn, piece_id)
+    ]
+
+    prov = admin_repo.admin_piece_latest_provenance(conn, piece_id)
+    provenance_record = (
+        AdminPieceProvenanceSummary(
+            signed=True,
+            key_id=str(prov["key_id"]),
+            signed_at=_format_ts(prov["created_at"]),
+            summary=f"Signed with Ed25519 key {prov['key_id']}",
+        )
+        if prov is not None
+        else None
+    )
+
+    return AdminPieceDetailResponse(
+        id=str(row["id"]),
+        title=row.get("title"),
+        artisan_id=str(row["artisan_id"]),
+        artisan_name=row.get("artisan_name_en") or row.get("artisan_name_native"),
+        stage=str(row["stage"]),
+        truth_lock_passed=bool(row.get("truth_lock_passed", False)),
+        claims=claims,
+        story_native=row.get("story_native"),
+        story_en=row.get("story_en"),
+        craft_terms=[str(t) for t in (row.get("craft_terms") or [])],
+        photos_count=len(photos),
+        photos=photos,
+        material_inr=material_inr,
+        labour_detail=labour_detail,
+        labour_inr=labour_inr,
+        overheads_inr=overheads_inr,
+        cost_floor_inr=decimal_str(row.get("cost_floor_inr")),
+        market_band=market_band,
+        price_inr=decimal_str(row.get("price_inr")),
+        proposal_history=proposal_history,
+        provenance_record=provenance_record,
+    )
+
+
+class AdminHeldClaimItem(BaseModel):
+    """Unsupported claim held by Truth-Lock."""
+
+    id: str
+    piece_id: str
+    piece_title: str | None
+    artisan_id: str
+    artisan_name: str | None
+    attribute: str
+    value: str
+    reason: str
+    created_at: str
+
+
+class AdminClaimsResponse(BaseModel):
+    """Truth-Lock held claims summary and paginated items."""
+
+    pieces_held: int
+    claims_without_evidence: int
+    published_with_unsupported: int
+    items: list[AdminHeldClaimItem]
+    next_cursor: str | None
+
+
+@router.get("/claims", response_model=AdminClaimsResponse)
+def admin_claims(
+    _admin: AdminDep,
+    conn: ConnDep,
+    evidence: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[str | None, Query()] = None,
+    hide_fixtures: Annotated[bool, Query()] = True,
+) -> AdminClaimsResponse:
+    """List claims without supporting evidence held by Truth-Lock."""
+    cursor_ts, cursor_id = _optional_cursor(cursor)
+    piece_rows = admin_repo.admin_list_pieces_with_claims(conn, hide_fixtures=hide_fixtures)
+
+    pieces_held = 0
+    claims_without_evidence = 0
+    published_with_unsupported = 0
+    all_held: list[tuple[datetime, UUID, AdminHeldClaimItem]] = []
+
+    for row in piece_rows:
+        raw_claims = [c for c in (row.get("claims") or []) if isinstance(c, dict)]
+        unsupported = [c for c in raw_claims if not (c.get("evidence") or [])]
+        if unsupported:
+            pieces_held += 1
+            claims_without_evidence += len(unsupported)
+            if row.get("stage") == "PUBLISHED":
+                published_with_unsupported += 1
+
+        target_claims = raw_claims if evidence == "all" else unsupported
+        for idx, claim in enumerate(target_claims):
+            if cursor_ts is not None and cursor_id is not None:
+                if (row["updated_at"], str(row["id"])) >= (cursor_ts, str(cursor_id)):
+                    continue
+            all_held.append(
+                (
+                    row["updated_at"],
+                    row["id"],
+                    AdminHeldClaimItem(
+                        id=f"{row['id']}:{idx}",
+                        piece_id=str(row["id"]),
+                        piece_title=row.get("title"),
+                        artisan_id=str(row["artisan_id"]),
+                        artisan_name=row.get("artisan_name_en") or row.get("artisan_name_native"),
+                        attribute=str(claim.get("attribute") or ""),
+                        value=str(claim.get("value") or ""),
+                        reason="No supporting photo, measurement, or transcript evidence",
+                        created_at=_format_ts(row["updated_at"]),
+                    ),
+                )
+            )
+
+    end = min(limit, len(all_held))
+    # The cursor is per piece, so a page never splits one piece's claims.
+    while 0 < end < len(all_held) and all_held[end][1] == all_held[end - 1][1]:
+        end += 1
+    has_more = len(all_held) > end
+    page = all_held[:end]
+    next_cursor = encode_cursor(page[-1][0], page[-1][1]) if has_more and page else None
+    return AdminClaimsResponse(
+        pieces_held=pieces_held,
+        claims_without_evidence=claims_without_evidence,
+        published_with_unsupported=published_with_unsupported,
+        items=[entry[2] for entry in page],
+        next_cursor=next_cursor,
+    )
+
+
+class AdminProvenanceRecordItem(BaseModel):
+    """Provenance signature audit row."""
+
+    piece_id: str
+    piece_title: str | None
+    artisan_name: str | None
+    signed_at: str
+    key_id: str
+    check_status: str
+    scans: int
+
+
+class AdminSigningKeyInfo(BaseModel):
+    """Active Ed25519 verification key metadata."""
+
+    active_key_id: str | None
+    algorithm: str
+    public_key_path: str | None
+
+
+class AdminDailyScanCount(BaseModel):
+    """Daily QR scan count."""
+
+    day: str
+    count: int
+
+
+class AdminProvenanceResponse(BaseModel):
+    """Provenance audit list with key info and recent QR scan counts."""
+
+    items: list[AdminProvenanceRecordItem]
+    signing_key: AdminSigningKeyInfo
+    scans_last_4_days: list[AdminDailyScanCount]
+    next_cursor: str | None
+
+
+@router.get("/provenance", response_model=AdminProvenanceResponse)
+def admin_provenance(
+    _admin: AdminDep,
+    conn: ConnDep,
+    settings: SettingsDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[str | None, Query()] = None,
+    hide_fixtures: Annotated[bool, Query()] = True,
+) -> AdminProvenanceResponse:
+    """List signed provenance records and verify signatures against the active public key."""
+    cursor_ts, cursor_id = _optional_cursor(cursor)
+    rows = admin_repo.admin_list_provenance(
+        conn,
+        hide_fixtures=hide_fixtures,
+        cursor_ts=cursor_ts,
+        cursor_id=cursor_id,
+        limit=limit,
+    )
+    page, next_cursor = _paginate_rows(rows, limit, "created_at")
+    pub_key = load_provenance_public_key(settings)
+    active_kid = provenance_domain.key_id(pub_key) if pub_key is not None else None
+
+    items: list[AdminProvenanceRecordItem] = []
+    for row in page:
+        if pub_key is None:
+            check_status = "key_unconfigured"
+        elif active_kid == str(row["key_id"]) and provenance_domain.verify(
+            row["record"], str(row["signature"]), pub_key
+        ):
+            check_status = "verified"
+        else:
+            check_status = "mismatch"
+        items.append(
+            AdminProvenanceRecordItem(
+                piece_id=str(row["piece_id"]),
+                piece_title=row.get("piece_title"),
+                artisan_name=row.get("artisan_name_en") or row.get("artisan_name_native"),
+                signed_at=_format_ts(row["created_at"]),
+                key_id=str(row["key_id"]),
+                check_status=check_status,
+                scans=int(row.get("scans") or 0),
+            )
+        )
+
+    scan_rows = admin_repo.admin_qr_scans_last_4_days(conn, hide_fixtures=hide_fixtures)
+    scans_last_4_days = [
+        AdminDailyScanCount(day=str(r["day"]), count=int(r["count"])) for r in scan_rows
+    ]
+    key_path = Path(settings.provenance_key_path).name if settings.provenance_key_path else None
+    return AdminProvenanceResponse(
+        items=items,
+        signing_key=AdminSigningKeyInfo(
+            active_key_id=active_kid,
+            algorithm="Ed25519",
+            public_key_path=key_path,
+        ),
+        scans_last_4_days=scans_last_4_days,
+        next_cursor=next_cursor,
+    )
+
+
+class AdminOrderItem(BaseModel):
+    """Order row for admin inspection with masked buyer identity."""
+
+    id: str
+    piece_id: str
+    piece_title: str | None
+    artisan_name: str | None
+    buyer_masked: str | None
+    buyer: str | None
+    amount_inr: str
+    channel: str
+    status: str
+    updated_at: str
+    created_at: str
+
+
+class AdminOrderListResponse(BaseModel):
+    """Paginated list of orders."""
+
+    items: list[AdminOrderItem]
+    next_cursor: str | None
+
+
+@router.get("/orders", response_model=AdminOrderListResponse)
+def admin_orders(
+    _admin: AdminDep,
+    conn: ConnDep,
+    order_status: Annotated[str | None, Query(alias="status")] = None,
+    q: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[str | None, Query()] = None,
+    hide_fixtures: Annotated[bool, Query()] = True,
+) -> AdminOrderListResponse:
+    """List orders across artisans with masked buyer information."""
+    cursor_ts, cursor_id = _optional_cursor(cursor)
+    rows = admin_repo.admin_list_orders(
+        conn,
+        order_status=order_status,
+        q=q,
+        hide_fixtures=hide_fixtures,
+        cursor_ts=cursor_ts,
+        cursor_id=cursor_id,
+        limit=limit,
+    )
+    page, next_cursor = _paginate_rows(rows, limit, "created_at")
+    items = []
+    for row in page:
+        masked = _mask_buyer(row.get("buyer"))
+        items.append(
+            AdminOrderItem(
+                id=str(row["id"]),
+                piece_id=str(row["piece_id"]),
+                piece_title=row.get("piece_title"),
+                artisan_name=row.get("artisan_name_en") or row.get("artisan_name_native"),
+                buyer_masked=masked,
+                buyer=masked,
+                amount_inr=decimal_str(row["amount_inr"]) or "0",
+                channel=str(row["channel"]),
+                status=str(row["status"]),
+                updated_at=_format_ts(row["updated_at"]),
+                created_at=_format_ts(row["created_at"]),
+            )
+        )
+    return AdminOrderListResponse(items=items, next_cursor=next_cursor)
+
+
+class AdminInquiryItem(BaseModel):
+    """Bulk inquiry row with capacity and bulk floor checks."""
+
+    id: str
+    buyer_name: str
+    piece_id: str
+    piece_title: str | None
+    qty: int
+    offered_unit_price_inr: str
+    requested_days: int
+    status: str
+    looms: int | None
+    days_per_piece: int | None
+    can_make_in_days: int | None
+    days_needed_for_qty: int | None
+    cost_floor_inr: str | None
+    bulk_minimum_inr: str | None
+    counter_qty: int | None
+    counter_unit_price_inr: str | None
+    counter_days: int | None
+    maker_answer: str | None
+    created_at: str
+
+
+class AdminInquiryListResponse(BaseModel):
+    """Paginated list of bulk inquiries."""
+
+    items: list[AdminInquiryItem]
+    next_cursor: str | None
+
+
+@router.get("/inquiries", response_model=AdminInquiryListResponse)
+def admin_inquiries(
+    _admin: AdminDep,
+    conn: ConnDep,
+    inquiry_status: Annotated[str | None, Query(alias="status")] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[str | None, Query()] = None,
+    hide_fixtures: Annotated[bool, Query()] = True,
+) -> AdminInquiryListResponse:
+    """List bulk buyer inquiries with computed bulk floor and capacity audit."""
+    cursor_ts, cursor_id = _optional_cursor(cursor)
+    rows = admin_repo.admin_list_inquiries(
+        conn,
+        inquiry_status=inquiry_status,
+        hide_fixtures=hide_fixtures,
+        cursor_ts=cursor_ts,
+        cursor_id=cursor_id,
+        limit=limit,
+    )
+    page, next_cursor = _paginate_rows(rows, limit, "created_at")
+    items: list[AdminInquiryItem] = []
+    for row in page:
+        audit = row.get("capacity_audit") or {}
+        counter = row.get("counter_offer") or {}
+        floor_raw = row.get("cost_floor_inr")
+        bulk_min = (
+            decimal_str(pricing_domain.min_unit_price(Decimal(str(floor_raw)), bulk=True))
+            if floor_raw is not None
+            else None
+        )
+        items.append(
+            AdminInquiryItem(
+                id=str(row["id"]),
+                buyer_name=_mask_buyer(str(row["buyer"])) or "Buyer",
+                piece_id=str(row["piece_id"]),
+                piece_title=row.get("piece_title"),
+                qty=int(row["qty"]),
+                offered_unit_price_inr=decimal_str(row["offered_price_inr"]) or "0",
+                requested_days=int(row["requested_days"]),
+                status=str(row["status"]),
+                looms=int(row["looms"]) if row.get("looms") is not None else None,
+                days_per_piece=(
+                    int(row["days_per_piece_default"])
+                    if row.get("days_per_piece_default") is not None
+                    else None
+                ),
+                can_make_in_days=(
+                    int(audit["can_make_qty"])
+                    if audit.get("can_make_qty") is not None
+                    else None
+                ),
+                days_needed_for_qty=(
+                    int(audit["needed_days"])
+                    if audit.get("needed_days") is not None
+                    else None
+                ),
+                cost_floor_inr=decimal_str(floor_raw),
+                bulk_minimum_inr=bulk_min,
+                counter_qty=int(counter["qty"]) if counter.get("qty") is not None else None,
+                counter_unit_price_inr=(
+                    decimal_str(counter["unit_price_inr"])
+                    if counter.get("unit_price_inr") is not None
+                    else None
+                ),
+                counter_days=int(counter["days"]) if counter.get("days") is not None else None,
+                maker_answer=None,
+                created_at=_format_ts(row["created_at"]),
+            )
+        )
+    return AdminInquiryListResponse(items=items, next_cursor=next_cursor)
+
+
+class AdminComparableItem(BaseModel):
+    """Market comparable entry."""
+
+    id: str
+    craft: str
+    material: str | None
+    size: str | None
+    price_inr: str
+    source: str
+    source_url: str | None
+    observed_at: str | None
+
+
+class AdminComparableCoverage(BaseModel):
+    """Comparable count per craft."""
+
+    craft: str
+    count: int
+
+
+class AdminComparablesResponse(BaseModel):
+    """Paginated comparables list with craft coverage counts."""
+
+    items: list[AdminComparableItem]
+    coverage: list[AdminComparableCoverage]
+    next_cursor: str | None
+
+
+@router.get("/comparables", response_model=AdminComparablesResponse)
+def admin_comparables(
+    _admin: AdminDep,
+    conn: ConnDep,
+    craft: Annotated[str | None, Query()] = None,
+    q: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[str | None, Query()] = None,
+    hide_fixtures: Annotated[bool, Query()] = True,
+) -> AdminComparablesResponse:
+    """List market comparables with craft coverage counts."""
+    cursor_ts, cursor_id = _optional_cursor(cursor)
+    rows = admin_repo.admin_list_comparables(
+        conn,
+        craft=craft,
+        q=q,
+        hide_fixtures=hide_fixtures,
+        cursor_ts=cursor_ts,
+        cursor_id=cursor_id,
+        limit=limit,
+    )
+    page, next_cursor = _paginate_rows(rows, limit, "created_at")
+    coverage_rows = admin_repo.admin_comparables_coverage(conn, hide_fixtures=hide_fixtures)
+    items = [
+        AdminComparableItem(
+            id=str(row["id"]),
+            craft=str(row["craft"]),
+            material=row.get("material"),
+            size=row.get("size"),
+            price_inr=decimal_str(row["price_inr"]) or "0",
+            source=str(row["source"]),
+            source_url=row.get("source_url"),
+            observed_at=(
+                row["observed_at"].isoformat()
+                if isinstance(row.get("observed_at"), date)
+                else (str(row["observed_at"]) if row.get("observed_at") is not None else None)
+            ),
+        )
+        for row in page
+    ]
+    coverage = [
+        AdminComparableCoverage(craft=str(r["craft"]), count=int(r["count"]))
+        for r in coverage_rows
+    ]
+    return AdminComparablesResponse(items=items, coverage=coverage, next_cursor=next_cursor)
+
+
+class AdminWageItem(BaseModel):
+    """State minimum wage row."""
+
+    state: str
+    rate_inr_hr: str
+    source: str
+    observed_on: str
+
+
+class AdminWageListResponse(BaseModel):
+    """List of state minimum wages."""
+
+    items: list[AdminWageItem]
+    next_cursor: str | None
+
+
+class AdminWageUpsertRequest(BaseModel):
+    """Validated payload to create or update a state minimum wage row."""
+
+    state: str = Field(min_length=1, max_length=120)
+    rate_inr_hr: Decimal | str
+    source: str = Field(min_length=1, max_length=255)
+    observed_on: date
+
+
+def _serialize_wage_row(row: dict[str, Any]) -> AdminWageItem:
+    obs = row["observed_at"]
+    return AdminWageItem(
+        state=str(row["state"]),
+        rate_inr_hr=decimal_str(row["skilled_min_wage_inr_hr"]) or "0",
+        source=str(row["source"]),
+        observed_on=obs.isoformat() if isinstance(obs, date) else str(obs),
+    )
+
+
+@router.get("/wages", response_model=AdminWageListResponse)
+def admin_wages_list(
+    _admin: AdminDep,
+    conn: ConnDep,
+) -> AdminWageListResponse:
+    """List configured state minimum wage floors."""
+    rows = admin_repo.admin_list_state_wages(conn)
+    return AdminWageListResponse(items=[_serialize_wage_row(r) for r in rows], next_cursor=None)
+
+
+@router.put("/wages", response_model=AdminWageItem)
+def admin_wages_upsert(
+    body: AdminWageUpsertRequest,
+    _admin: AdminDep,
+    conn: ConnDep,
+) -> AdminWageItem:
+    """Create or update a state minimum wage row with positive rate validation."""
+    state = body.state.strip()
+    source = body.source.strip()
+    if not state:
+        raise api_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "validation_error",
+            "state must be non-empty",
+        )
+    if not source:
+        raise api_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "validation_error",
+            "source must be non-empty",
+        )
+    try:
+        rate = (
+            body.rate_inr_hr
+            if isinstance(body.rate_inr_hr, Decimal)
+            else Decimal(str(body.rate_inr_hr).strip())
+        )
+    except (InvalidOperation, ValueError) as exc:
+        raise api_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "validation_error",
+            "rate_inr_hr must be a valid decimal number",
+        ) from exc
+    if not rate.is_finite() or rate <= 0:
+        raise api_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "validation_error",
+            "rate_inr_hr must be a finite positive number",
+        )
+
+    row = conn.execute(
+        """
+        INSERT INTO state_wages (state, skilled_min_wage_inr_hr, source, observed_at)
+        VALUES (%s, %s, %s, %s)
+        ON CONFLICT (state) DO UPDATE SET
+            skilled_min_wage_inr_hr = EXCLUDED.skilled_min_wage_inr_hr,
+            source = EXCLUDED.source,
+            observed_at = EXCLUDED.observed_at
+        RETURNING state, skilled_min_wage_inr_hr, source, observed_at
+        """,
+        (state, rate, source, body.observed_on),
+    ).fetchone()
+    if row is None:
+        raise RuntimeError("Failed to upsert state wage row.")
+    return _serialize_wage_row(row)
+
+
+class AdminSettingsResponse(BaseModel):
+    """Non-secret runtime settings and code-computed guardrail constants."""
+
+    environment: str
+    demo_otp: bool
+    payments_mode: str
+    ondc_mode: str
+    bulk_minimum_multiplier: str
+    proposal_ttl_hours: int
+    max_recording_seconds: int
+    admin_phones_masked: list[str]
+    fixtures_hidden: bool
+    configured: dict[str, bool]
+
+
+@router.get("/settings", response_model=AdminSettingsResponse)
+def admin_settings(
+    _admin: AdminDep,
+    settings: SettingsDep,
+) -> AdminSettingsResponse:
+    """Return non-secret environment flags, configured booleans, and domain constants."""
+    raw_phones = getattr(settings, "admin_phones", set())
+    if isinstance(raw_phones, str):
+        phones_list = [p.strip() for p in raw_phones.split(",") if p.strip()]
+    else:
+        phones_list = sorted(str(p) for p in raw_phones)
+    jwt_secret = str(getattr(settings, "jwt_secret", "") or "")
+    return AdminSettingsResponse(
+        environment=settings.app_env,
+        demo_otp=bool(getattr(settings, "demo_mode", False)),
+        payments_mode="test_mode",
+        ondc_mode="sandbox",
+        bulk_minimum_multiplier=str(pricing_domain._BULK_FLOOR_MULTIPLIER),
+        proposal_ttl_hours=int(PROPOSAL_TTL.total_seconds() // 3600),
+        max_recording_seconds=_MAX_RECORDING_SECONDS,
+        admin_phones_masked=[mask_phone(p) for p in phones_list],
+        fixtures_hidden=settings.app_env.strip().lower() == "production",
+        configured={
+            "groq_api_key": bool(getattr(settings, "groq_api_key", "")),
+            "sarvam_api_key": bool(getattr(settings, "sarvam_api_key", "")),
+            "provenance_key": bool(getattr(settings, "provenance_key_path", "")),
+            "s3": bool(
+                getattr(settings, "s3_endpoint", "") and getattr(settings, "s3_bucket", "")
+            ),
+            "jwt_secret_changed": bool(jwt_secret and jwt_secret != "change-me"),
+        },
+    )
 
 
 def _finish_sync_gen(gen: Any) -> None:
