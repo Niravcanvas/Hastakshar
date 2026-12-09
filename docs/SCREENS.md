@@ -100,6 +100,20 @@ Every new endpoint goes into `API.md` first. Lists show masked phones and no tra
 | B4 Mobile menu | `69:3614` | public header | |
 | B5 Mobile filters | `69:3639` | `/shop` | |
 
+## Website pages (copy in `SITE_COPY.md`)
+
+| Frame | Id | Route | Backend |
+| --- | --- | --- | --- |
+| W1 v2 Landing | `74:3398` | `/` | static; replaces the first landing frames |
+| W1m v2 Landing | `74:3595` | `/` | static |
+| W11 Our story | `74:3814` | `/about` | static |
+| W12 Journal | `74:3890` | `/journal` | static content |
+| W13 Journal entry | `74:3971` | `/journal/[slug]` | static content |
+| W14 Legal | `74:4040` | `/privacy`, `/security`, `/terms` | static; drafts, not reviewed by a lawyer |
+| W15 Cookie settings | `74:4112` | `/cookies` | clears data on the device only |
+
+The newsletter form has no backend and says so on submit. Smooth scrolling is on the public pages only and off with reduced motion.
+
 ## Changes to the current web app
 
 1. `/` becomes the landing page; the language picker moves into `/signin`.
