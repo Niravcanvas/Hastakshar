@@ -10,7 +10,7 @@ Built 2026-12-09, merged into three pages 2026-12-10. Pages carry no numbers. Do
 | --- | --- |
 | Overview | Cover, index with status and open questions, research and market, then architecture (layers, one turn, lifecycle, approval gate, tables) and the demo spine |
 | Brand | Four sections: **Brand guidelines** (ten 1440×900 sheets, photo library), **Design system** (brand tokens, icons, components, logo, illustration placements), **Illustrations** (frame `41:538`: wordmarks and the Open Doodles set), **Digital assets** (25 export frames named `asset/<name>`) |
-| Screens | Artisan PWA, buyer storefront, story card, admin console, one frame each with its brief |
+| Screens | Sections: landing, buyer screens, artisan app, admin, web components. Handoff per frame: `docs/SCREENS.md` |
 
 ## Tokens
 
