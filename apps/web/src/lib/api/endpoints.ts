@@ -439,10 +439,12 @@ export function requestOrderAcceptance(
 }
 
 export function listOrders(params?: {
+  status?: string;
   limit?: number;
   cursor?: string;
 }): Promise<Paginated<Order>> {
   const qs = buildQuery({
+    status: params?.status,
     limit: params?.limit,
     cursor: params?.cursor,
   });

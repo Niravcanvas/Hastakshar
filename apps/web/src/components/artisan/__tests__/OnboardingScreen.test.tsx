@@ -73,17 +73,17 @@ describe("OnboardingScreen days and wage steps", () => {
     await screen.findByText("How many days for one piece?");
     const daysInput = screen.getByLabelText("You said") as HTMLInputElement;
     expect(daysInput.value).toBe("");
-    fireEvent.change(daysInput, { target: { value: "four" } });
+    fireEvent.change(daysInput, { target: { value: "do teen din" } });
     fireEvent.click(screen.getByRole("button", { name: "Looks right, next" }));
     await screen.findByText("Please give the answer as a number.");
-    fireEvent.change(daysInput, { target: { value: "४ दिन" } });
+    fireEvent.change(daysInput, { target: { value: "four days" } });
     fireEvent.click(screen.getByRole("button", { name: "Looks right, next" }));
 
-    // Step 6: hourly wage (not pre-filled with default 75, parses "120 rupees" -> "120")
+    // Step 6: hourly wage (not pre-filled with default 75, parses "one hundred twenty rupees" -> "120")
     await screen.findByText("What is your hourly wage (₹)?");
     const wageInput = screen.getByLabelText("You said") as HTMLInputElement;
     expect(wageInput.value).toBe("");
-    fireEvent.change(wageInput, { target: { value: "120 rupees" } });
+    fireEvent.change(wageInput, { target: { value: "one hundred twenty rupees" } });
     fireEvent.click(screen.getByRole("button", { name: "Finish setup" }));
 
     await waitFor(() => {

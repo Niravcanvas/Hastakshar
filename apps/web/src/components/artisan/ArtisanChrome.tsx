@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Box, CloudUpload, IndianRupee, Mic, User, WifiOff } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { useArtisanSession } from "@/components/artisan/ArtisanSessionContext";
+import { formatNewOrderNotice } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 const CHROMELESS_ROUTES = ["/talk/photos", "/talk/proposal"] as const;
@@ -36,13 +37,13 @@ function isCustomHeaderSubpage(pathname: string): boolean {
 
 export function ArtisanChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
-  const { strings, htmlLang, queueCount, online } = useArtisanSession();
+  const { strings, htmlLang, queueCount, pendingOrdersCount, online } = useArtisanSession();
 
   const tabs = [
-    { href: "/talk", label: strings.tabTalk, icon: Mic },
-    { href: "/pieces", label: strings.tabPieces, icon: Box },
-    { href: "/sales", label: strings.tabSales, icon: IndianRupee },
-    { href: "/profile", label: strings.tabProfile, icon: User },
+    { href: "/talk", label: strings.tabTalk, icon: Mic, badge: 0 },
+    { href: "/pieces", label: strings.tabPieces, icon: Box, badge: 0 },
+    { href: "/sales", label: strings.tabSales, icon: IndianRupee, badge: pendingOrdersCount },
+    { href: "/profile", label: strings.tabProfile, icon: User, badge: 0 },
   ] as const;
 
   if (isChromelessRoute(pathname)) {
@@ -116,8 +117,24 @@ export function ArtisanChrome({ children }: { children: ReactNode }) {
                       : "text-neutral-muted hover:text-neutral-ink"
                   )}
                 >
-                  <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+                  <span className="relative inline-flex">
+                    <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+                    {tab.badge > 0 ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-neutral-ink text-neutral-canvas text-[11px] font-semibold leading-[18px] text-center tabular-nums"
+                      >
+                        {tab.badge > 99 ? "99+" : tab.badge}
+                      </span>
+                    ) : null}
+                  </span>
                   <span className="text-[13px] leading-snug">{tab.label}</span>
+                  {tab.badge > 0 ? (
+                    <span className="visually-hidden">
+                      {" "}
+                      ({formatNewOrderNotice(strings, tab.badge)})
+                    </span>
+                  ) : null}
                 </Link>
               </li>
             );

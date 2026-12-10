@@ -9,6 +9,7 @@ import {
   CircleAlert,
   Clock,
   Image as ImageIcon,
+  IndianRupee,
   Mic,
   Pencil,
   Play,
@@ -35,7 +36,7 @@ import {
   type TurnNeeds,
   type TurnResponse,
 } from "@/lib/api";
-import { toHtmlLang, type SupportedLocale } from "@/lib/i18n";
+import { formatNewOrderNotice, toHtmlLang, type SupportedLocale } from "@/lib/i18n";
 import { playReplyAudio } from "@/lib/media/playback";
 import {
   isMediaRecorderSupported,
@@ -80,6 +81,7 @@ export function TalkScreen() {
     strings,
     htmlLang,
     queueCount,
+    pendingOrdersCount,
     online,
     refreshArtisan,
     updateLocale,
@@ -695,6 +697,19 @@ export function TalkScreen() {
             </p>
             <p className="text-lg text-neutral-ink">{strings.queuedNotice}</p>
           </div>
+        ) : null}
+
+        {pendingOrdersCount > 0 ? (
+          <Link
+            href="/sales"
+            className="flex items-center justify-between gap-3 p-4 rounded border border-neutral-line bg-neutral-canvas hover:border-neutral-line-strong transition-colors min-h-[56px]"
+          >
+            <span className="inline-flex items-center gap-2 text-base font-medium text-neutral-ink tabular-nums">
+              <IndianRupee size={18} strokeWidth={1.75} className="text-neutral-muted shrink-0" aria-hidden="true" />
+              <span>{formatNewOrderNotice(strings, pendingOrdersCount)}</span>
+            </span>
+            <ChevronRight size={18} strokeWidth={1.75} className="text-neutral-muted shrink-0" aria-hidden="true" />
+          </Link>
         ) : null}
 
         {queueCount > 0 ? (

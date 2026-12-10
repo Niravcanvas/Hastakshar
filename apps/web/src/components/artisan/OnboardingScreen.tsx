@@ -16,6 +16,7 @@ import {
   type UpdateMePatch,
 } from "@/lib/api";
 import type { ChromeStrings } from "@/lib/i18n";
+import { parseSpokenNumber } from "@/lib/numberWords";
 import { playReplyAudio } from "@/lib/media/playback";
 import {
   isMediaRecorderSupported,
@@ -45,16 +46,22 @@ function toAsciiNumber(raw: string): string {
 
 function extractPositiveInt(raw: string): number | null {
   const match = toAsciiNumber(raw).match(/\d+/);
-  if (!match) return null;
-  const parsed = Number.parseInt(match[0], 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  if (match) {
+    const parsed = Number.parseInt(match[0], 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }
+  const spoken = parseSpokenNumber(raw);
+  return spoken !== null && spoken > 0 ? spoken : null;
 }
 
 function extractDecimalWage(raw: string): string | null {
   const match = toAsciiNumber(raw).match(/\d+(?:\.\d+)?/);
-  if (!match) return null;
-  const num = Number(match[0]);
-  return Number.isFinite(num) && num >= 0 ? match[0] : null;
+  if (match) {
+    const num = Number(match[0]);
+    return Number.isFinite(num) && num >= 0 ? match[0] : null;
+  }
+  const spoken = parseSpokenNumber(raw);
+  return spoken !== null && spoken >= 0 ? String(spoken) : null;
 }
 
 function initialStepValue(artisan: Artisan | null, step: StepKey): string {

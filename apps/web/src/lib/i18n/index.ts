@@ -266,6 +266,8 @@ export interface ChromeStrings {
   signOutConfirmBody: string;
   signOutConfirmYes: string;
   signOutConfirmNo: string;
+  newOrderSingle: string;
+  newOrderPlural: string;
 }
 
 const EN_STRINGS: ChromeStrings = {
@@ -494,6 +496,8 @@ const EN_STRINGS: ChromeStrings = {
   signOutConfirmBody: "Voice notes saved on this phone that have not been sent will be removed.",
   signOutConfirmYes: "Yes, sign out",
   signOutConfirmNo: "No, keep me in",
+  newOrderSingle: "You have 1 new order",
+  newOrderPlural: "You have {count} new orders",
 };
 
 const HI_STRINGS: ChromeStrings = {
@@ -724,6 +728,8 @@ const HI_STRINGS: ChromeStrings = {
   signOutConfirmBody: "फ़ोन में सेव आवाज़ें भेजे बिना हट जाएँगी।",
   signOutConfirmYes: "हाँ, साइन आउट",
   signOutConfirmNo: "नहीं, रहने दें",
+  newOrderSingle: "आपका 1 नया ऑर्डर है",
+  newOrderPlural: "आपके {count} नए ऑर्डर हैं",
 };
 
 const MR_STRINGS: ChromeStrings = {
@@ -954,6 +960,8 @@ const MR_STRINGS: ChromeStrings = {
   signOutConfirmBody: "फोनवर जतन केलेले आवाज न पाठवता काढले जातील.",
   signOutConfirmYes: "हो, बाहेर पडा",
   signOutConfirmNo: "नाही, राहू द्या",
+  newOrderSingle: "तुमची 1 नवीन ऑर्डर आहे",
+  newOrderPlural: "तुमच्या {count} नवीन ऑर्डर आहेत",
 };
 
 const TABLES: Record<SupportedLocale, ChromeStrings> = {
@@ -1022,4 +1030,9 @@ export function clearStoredLocale(): void {
   } catch {
     // Ignore storage failures.
   }
+}
+
+export function formatNewOrderNotice(strings: ChromeStrings, count: number): string {
+  if (count === 1) return strings.newOrderSingle;
+  return strings.newOrderPlural.replace("{count}", String(count));
 }

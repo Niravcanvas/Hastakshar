@@ -22,7 +22,7 @@ import {
 import { formatOptionalRupees } from "@/lib/format";
 
 export function OrderDetailScreen({ orderId }: { orderId: string }) {
-  const { artisan, strings, htmlLang } = useArtisanSession();
+  const { artisan, strings, htmlLang, refreshPendingOrdersCount } = useArtisanSession();
   const [order, setOrder] = useState<Order | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [pendingProposal, setPendingProposal] = useState<Proposal | null>(null);
@@ -115,6 +115,7 @@ export function OrderDetailScreen({ orderId }: { orderId: string }) {
         idempotencyKey: createIdempotencyKey(),
       });
       await loadOrder();
+      void refreshPendingOrdersCount();
     } catch (err) {
       if (err instanceof ApiError) {
         setErrorMsg(err.isUnavailable ? strings.notAvailableYet : err.message);

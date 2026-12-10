@@ -44,7 +44,7 @@ function stepIndexForOrder(status: string): number {
 }
 
 export function SalesScreen() {
-  const { artisan, strings, htmlLang } = useArtisanSession();
+  const { artisan, strings, htmlLang, refreshPendingOrdersCount } = useArtisanSession();
   const [activeTab, setActiveTab] = useState<SalesTabKey>("orders");
   const [ordersState, setOrdersState] = useState<LoadState<Order>>({ status: "loading" });
   const [inquiriesState, setInquiriesState] = useState<LoadState<Inquiry>>({ status: "loading" });
@@ -174,6 +174,7 @@ export function SalesScreen() {
         idempotencyKey: createIdempotencyKey(),
       });
       await loadSales();
+      void refreshPendingOrdersCount();
     } catch (err) {
       if (err instanceof ApiError) {
         setActionError(err.isUnavailable ? strings.notAvailableYet : err.message);

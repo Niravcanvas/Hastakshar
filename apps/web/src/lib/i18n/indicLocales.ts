@@ -227,6 +227,8 @@ export const TA_STRINGS: ChromeStrings = {
   signOutConfirmBody: "அனுப்பப்படாமல் தொலைபேசியில் உள்ள குரல் குறிப்புகள் நீக்கப்படும்.",
   signOutConfirmYes: "ஆம், வெளியேறு",
   signOutConfirmNo: "இல்லை, இங்கேயே இரு",
+  newOrderSingle: "உங்களுக்கு 1 புதிய ஆர்டர் உள்ளது",
+  newOrderPlural: "உங்களுக்கு {count} புதிய ஆர்டர்கள் உள்ளன",
 };
 
 export const BN_STRINGS: ChromeStrings = {
@@ -456,6 +458,8 @@ export const BN_STRINGS: ChromeStrings = {
   signOutConfirmBody: "না পাঠানো ভয়েস নোট ফোন থেকে মুছে যাবে।",
   signOutConfirmYes: "হ্যাঁ, সাইন আউট",
   signOutConfirmNo: "না, থাকুন",
+  newOrderSingle: "আপনার 1টি নতুন অর্ডার আছে",
+  newOrderPlural: "আপনার {count}টি নতুন অর্ডার আছে",
 };
 
 export const TE_STRINGS: ChromeStrings = {
@@ -685,6 +689,8 @@ export const TE_STRINGS: ChromeStrings = {
   signOutConfirmBody: "పంపకుండా ఫోన్‌లో సేవ్ చేసిన వాయిస్ నోట్లు తొలగించబడతాయి.",
   signOutConfirmYes: "అవును, సైన్ అవుట్",
   signOutConfirmNo: "కాదు, ఉండనివ్వండి",
+  newOrderSingle: "మీకు 1 కొత్త ఆర్డర్ ఉంది",
+  newOrderPlural: "మీకు {count} కొత్త ఆర్డర్లు ఉన్నాయి",
 };
 
 export const GU_STRINGS: ChromeStrings = {
@@ -914,4 +920,6 @@ export const GU_STRINGS: ChromeStrings = {
   signOutConfirmBody: "મોકલ્યા વગર ફોનમાં સચવાયેલા અવાજ દૂર થશે.",
   signOutConfirmYes: "હા, સાઇન આઉટ",
   signOutConfirmNo: "ના, રહેવા દો",
+  newOrderSingle: "તમારો 1 નવો ઓર્ડર છે",
+  newOrderPlural: "તમારા {count} નવા ઓર્ડર છે",
 };

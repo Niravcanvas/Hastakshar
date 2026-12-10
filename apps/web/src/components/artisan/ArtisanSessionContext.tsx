@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import {
   ApiError,
   getMe,
+  listOrders,
   updateMe,
   type Artisan,
   type TurnResponse,
@@ -40,8 +41,10 @@ export interface ArtisanSessionContextValue {
   strings: ChromeStrings;
   htmlLang: string;
   queueCount: number;
+  pendingOrdersCount: number;
   online: boolean;
   refreshArtisan: () => Promise<Artisan | null>;
+  refreshPendingOrdersCount: () => Promise<void>;
   updateLocale: (locale: string) => Promise<Artisan>;
   setArtisanState: (artisan: Artisan) => void;
   flushQueueNow: () => Promise<FlushResult>;
@@ -57,6 +60,8 @@ function subscribeOnline(onChange: () => void) {
   };
 }
 
+const PENDING_ORDERS_REFRESH_MS = 60_000;
+
 const ArtisanSessionContext = createContext<ArtisanSessionContextValue | null>(null);
 
 export function ArtisanSessionProvider({ children }: { children: ReactNode }) {
@@ -66,6 +71,9 @@ export function ArtisanSessionProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | Error | null>(null);
   const [queueCount, setQueueCount] = useState(0);
+  const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
+  const lastOrdersFetchRef = useRef(0);
+  const ordersInFlightRef = useRef(false);
   const online = useSyncExternalStore(
     subscribeOnline,
     () => navigator.onLine,
@@ -116,6 +124,31 @@ export function ArtisanSessionProvider({ children }: { children: ReactNode }) {
     return fetchArtisan();
   }, [fetchArtisan]);
 
+  const fetchPendingOrders = useCallback(async (force = false): Promise<void> => {
+    if (!getSessionToken()) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    if (ordersInFlightRef.current) return;
+    const now = Date.now();
+    if (!force && now - lastOrdersFetchRef.current < PENDING_ORDERS_REFRESH_MS) {
+      return;
+    }
+
+    ordersInFlightRef.current = true;
+    try {
+      const res = await listOrders({ status: "PENDING" });
+      lastOrdersFetchRef.current = Date.now();
+      setPendingOrdersCount(res.items.length);
+    } catch {
+      // Fail silently when offline or unreachable.
+    } finally {
+      ordersInFlightRef.current = false;
+    }
+  }, []);
+
+  const refreshPendingOrdersCount = useCallback(async (): Promise<void> => {
+    await fetchPendingOrders(true);
+  }, [fetchPendingOrders]);
+
   const flushQueueNow = useCallback(async (): Promise<FlushResult> => {
     if (!getSessionToken()) {
       const remaining = await getQueueCount().catch(() => 0);
@@ -154,22 +187,56 @@ export function ArtisanSessionProvider({ children }: { children: ReactNode }) {
 
     const handleOnline = () => {
       void flushQueueNow();
+      void fetchPendingOrders(true);
+    };
+    const handleFocus = () => {
+      void fetchPendingOrders(true);
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void fetchPendingOrders(true);
+      }
     };
 
+    let active = true;
     if (typeof window !== "undefined") {
       window.addEventListener("online", handleOnline);
+      window.addEventListener("focus", handleFocus);
+    }
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
     }
     if (typeof navigator !== "undefined" && navigator.onLine && getSessionToken()) {
       void flushQueueNow();
+      void Promise.resolve().then(() => {
+        if (active) void fetchPendingOrders(true);
+      });
     }
 
+    const intervalId =
+      typeof window !== "undefined"
+        ? window.setInterval(() => {
+            if (typeof document === "undefined" || document.visibilityState === "visible") {
+              void fetchPendingOrders(false);
+            }
+          }, PENDING_ORDERS_REFRESH_MS)
+        : null;
+
     return () => {
+      active = false;
       unsubscribe();
       if (typeof window !== "undefined") {
         window.removeEventListener("online", handleOnline);
+        window.removeEventListener("focus", handleFocus);
+        if (intervalId !== null) {
+          window.clearInterval(intervalId);
+        }
+      }
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
       }
     };
-  }, [flushQueueNow]);
+  }, [fetchPendingOrders, flushQueueNow]);
 
   const updateLocale = useCallback(async (locale: string): Promise<Artisan> => {
     const updated = await updateMe({ locale });
@@ -196,8 +263,10 @@ export function ArtisanSessionProvider({ children }: { children: ReactNode }) {
       strings,
       htmlLang,
       queueCount,
+      pendingOrdersCount,
       online,
       refreshArtisan,
+      refreshPendingOrdersCount,
       updateLocale,
       setArtisanState: setArtisan,
       flushQueueNow,
@@ -210,8 +279,10 @@ export function ArtisanSessionProvider({ children }: { children: ReactNode }) {
       strings,
       htmlLang,
       queueCount,
+      pendingOrdersCount,
       online,
       refreshArtisan,
+      refreshPendingOrdersCount,
       updateLocale,
       flushQueueNow,
       subscribeFlushedTurns,
