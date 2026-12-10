@@ -167,6 +167,8 @@ class InMemoryDB:
         self.agent_events: list[dict[str, Any]] = []
         self.qr_scans: list[dict[str, Any]] = []
         self.state_wages: dict[str, dict[str, Any]] = {}
+        self.whatsapp_inbound_messages: dict[str, dict[str, Any]] = {}
+        self.whatsapp_proposal_deliveries: dict[tuple[UUID, UUID, str], dict[str, Any]] = {}
 
     def add_comparable(
         self,
@@ -277,6 +279,8 @@ class FakeConn:
             copy.deepcopy(self.db.inquiries),
             copy.deepcopy(self.db.qr_scans),
             copy.deepcopy(self.db.state_wages),
+            copy.deepcopy(self.db.whatsapp_inbound_messages),
+            copy.deepcopy(self.db.whatsapp_proposal_deliveries),
         )
         self.in_transaction += 1
         try:
@@ -301,6 +305,8 @@ class FakeConn:
                 self.db.inquiries,
                 self.db.qr_scans,
                 self.db.state_wages,
+                self.db.whatsapp_inbound_messages,
+                self.db.whatsapp_proposal_deliveries,
             ) = snapshot
             self.rolled_back_tx_count += 1
             raise
@@ -918,6 +924,54 @@ class FakeConn:
             if row is not None and row["artisan_id"] == aid:
                 return FakeCursor([row])
             return FakeCursor([])
+
+        if "FROM sessions WHERE artisan_id = %s AND channel = %s" in normalized:
+            aid, channel = args
+            matches = [
+                sess
+                for sess in self.db.sessions.values()
+                if sess["artisan_id"] == aid and sess["channel"] == channel
+            ]
+            matches.sort(key=lambda r: r["created_at"], reverse=True)
+            return FakeCursor(matches[:1])
+
+        if normalized.startswith("INSERT INTO whatsapp_inbound_messages"):
+            message_id, aid = args
+            if message_id in self.db.whatsapp_inbound_messages:
+                return FakeCursor([])
+            row = {
+                "message_id": message_id,
+                "artisan_id": aid,
+                "created_at": datetime.now(UTC),
+            }
+            self.db.whatsapp_inbound_messages[message_id] = row
+            return FakeCursor([{"message_id": message_id}])
+
+        if "FROM whatsapp_proposal_deliveries WHERE artisan_id = %s" in normalized:
+            aid, prop_id, p_hash, sent_at = args
+            row = self.db.whatsapp_proposal_deliveries.get((aid, prop_id, p_hash))
+            if row is not None and row["delivered_at"] > sent_at:
+                row = None
+            return FakeCursor([{"?column?": 1}] if row is not None else [])
+
+        if normalized.startswith("INSERT INTO whatsapp_proposal_deliveries"):
+            aid, prop_id, p_hash, wa_msg_id = args
+            key = (aid, prop_id, p_hash)
+            existing = self.db.whatsapp_proposal_deliveries.get(key)
+            if existing is not None:
+                if wa_msg_id is not None:
+                    existing["wa_message_id"] = wa_msg_id
+                return FakeCursor([existing])
+            row = {
+                "id": uuid4(),
+                "artisan_id": aid,
+                "proposal_id": prop_id,
+                "payload_hash": p_hash,
+                "wa_message_id": wa_msg_id,
+                "delivered_at": datetime.now(UTC),
+            }
+            self.db.whatsapp_proposal_deliveries[key] = row
+            return FakeCursor([row])
 
         if normalized.startswith("INSERT INTO messages"):
             aid, sid, role, content_native, content_en, locale, agent_name = args

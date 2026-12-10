@@ -31,3 +31,11 @@ class PaymentUnavailable(ServiceError):
 
 class PaymentConfigError(ServiceError):
     """Raised when payment configuration violates test-mode-only guardrails."""
+
+
+class WhatsAppUnavailable(ServiceError):
+    """Raised when WhatsApp Cloud API is unconfigured or unavailable."""
+
+
+class WhatsAppMediaError(ServiceError):
+    """Raised when WhatsApp media validation or download fails."""

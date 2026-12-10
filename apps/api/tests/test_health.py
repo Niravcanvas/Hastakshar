@@ -14,14 +14,32 @@ def test_healthz_returns_ok() -> None:
 @pytest.mark.parametrize(
     ("method", "path"),
     [
+        ("GET", "/webhooks/whatsapp"),
         ("POST", "/webhooks/whatsapp"),
     ],
 )
-def test_placeholder_routes_return_501(method: str, path: str) -> None:
-    client = TestClient(create_app())
-    response = client.request(method, path)
-    assert response.status_code == 501
-    assert response.json() == {"error": {"code": "not_implemented", "message": "not implemented"}}
+def test_unconfigured_whatsapp_webhook_returns_503(
+    method: str,
+    path: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.config import get_settings
+
+    for var in (
+        "WHATSAPP_VERIFY_TOKEN",
+        "WHATSAPP_APP_SECRET",
+        "WHATSAPP_ACCESS_TOKEN",
+        "WHATSAPP_PHONE_NUMBER_ID",
+    ):
+        monkeypatch.setenv(var, "")
+    get_settings.cache_clear()
+    try:
+        client = TestClient(create_app())
+        response = client.request(method, path)
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "upstream_unavailable"
+    finally:
+        get_settings.cache_clear()
 
 
 @pytest.mark.parametrize(

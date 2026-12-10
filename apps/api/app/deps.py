@@ -29,12 +29,14 @@ from app.config import get_settings as config_get_settings
 from app.db import pool as db_pool
 from app.db.repos import auth_sessions
 from app.domain.canonical import to_utc_iso
+from app.services.errors import PaymentConfigError, PaymentUnavailable, WhatsAppUnavailable
 from app.services.llm import LLM, GeminiLLM
 from app.services.otp import MSG91OTP, DemoModeOTP, OTPProvider, OTPUnavailable, TwilioOTP
-from app.services.payments import PaymentConfigError, PaymentUnavailable, RazorpayClient
+from app.services.payments import RazorpayClient
 from app.services.speech import STT, TTS, GeminiSTT, GeminiTTS
 from app.services.storage import S3Storage, Storage, key_for
 from app.services.storage.s3 import build_s3_client
+from app.services.whatsapp import WhatsAppClient
 
 if TYPE_CHECKING:
     from redis.asyncio import Redis
@@ -513,6 +515,21 @@ def get_razorpay_client(
         ) from exc
 
 
+def get_whatsapp_client(
+    settings: Annotated[Settings, Depends(get_settings)],
+    client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
+) -> WhatsAppClient:
+    """Instantiate the WhatsApp Cloud API client, raising 503 when unconfigured."""
+    try:
+        return WhatsAppClient(settings, client=client)
+    except WhatsAppUnavailable as exc:
+        raise api_error(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "upstream_unavailable",
+            str(exc),
+        ) from exc
+
+
 def get_clock() -> Callable[[], datetime]:
     """Return a UTC wall-clock callable."""
     return lambda: datetime.now(UTC)
@@ -733,6 +750,7 @@ STTDep = Annotated[STT, Depends(get_stt)]
 TTSDep = Annotated[TTS, Depends(get_tts)]
 AgentRegistryDep = Annotated[AgentRegistry, Depends(get_agent_registry)]
 RazorpayDep = Annotated[RazorpayClient, Depends(get_razorpay_client)]
+WhatsAppDep = Annotated[WhatsAppClient, Depends(get_whatsapp_client)]
 ClockDep = Annotated[Callable[[], datetime], Depends(get_clock)]
 ArtisanDep = Annotated[CurrentArtisan, Depends(current_artisan)]
 AdminDep = Annotated[CurrentArtisan, Depends(require_admin)]

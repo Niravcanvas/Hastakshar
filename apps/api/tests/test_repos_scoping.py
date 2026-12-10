@@ -1,6 +1,7 @@
 import ast
 import inspect
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -20,6 +21,7 @@ from app.db.repos import (
     proposals,
     provenance,
     sessions,
+    whatsapp,
 )
 from app.domain.approval import payload_hash
 
@@ -38,6 +40,7 @@ SCOPED_MODULES: tuple[ModuleType, ...] = (
 REPOS_DIR = Path(__file__).resolve().parents[1] / "app" / "db" / "repos"
 MIGRATION_0002_PATH = Path(__file__).resolve().parents[1] / "migrations" / "0002_integrity.sql"
 MIGRATION_0004_PATH = Path(__file__).resolve().parents[1] / "migrations" / "0004_checkout.sql"
+MIGRATION_0005_PATH = Path(__file__).resolve().parents[1] / "migrations" / "0005_whatsapp.sql"
 
 SENTINEL_STRINGS = (
     "SENTINEL_TITLE",
@@ -448,6 +451,12 @@ def test_all_scoped_repo_functions_filter_by_artisan_id_and_parameterize() -> No
     record_call(sessions, "get", conn, lambda: sessions.get(conn, aid, sid))
     record_call(
         sessions,
+        "get_latest_for_channel",
+        conn,
+        lambda: sessions.get_latest_for_channel(conn, aid, "whatsapp"),
+    )
+    record_call(
+        sessions,
         "add_message",
         conn,
         lambda: sessions.add_message(
@@ -652,3 +661,40 @@ def test_migration_0004_checkout_uniqueness_and_scoping_static() -> None:
     assert "idx_orders_razorpay_payment_id" in sql
     assert "idx_orders_one_paid_checkout_per_piece" in sql
     assert "idx_checkout_orders_one_paid_per_piece" in sql
+
+
+def test_whatsapp_repo_delivery_functions_are_scoped_and_migration_0005_is_static() -> None:
+    aid = uuid4()
+    prop_id = uuid4()
+    conn = _FakeConn()
+
+    whatsapp.is_proposal_delivered(
+        conn, aid, prop_id, "SENTINEL_HASH", sent_at=datetime.now(UTC)
+    )
+    _assert_all_calls_scoped(conn, aid)
+
+    conn.calls.clear()
+    whatsapp.record_proposal_delivery(
+        conn,
+        aid,
+        proposal_id=prop_id,
+        payload_hash="SENTINEL_HASH",
+        wa_message_id="wamid.out.1",
+    )
+    _assert_all_calls_scoped(conn, aid)
+
+    assert MIGRATION_0005_PATH.is_file()
+    sql = MIGRATION_0005_PATH.read_text(encoding="utf-8")
+    assert "whatsapp_inbound_messages" in sql
+    assert "whatsapp_proposal_deliveries" in sql
+    assert re.search(
+        r"FOREIGN\s+KEY\s*\(\s*proposal_id\s*,\s*artisan_id\s*\)\s*"
+        r"REFERENCES\s+proposals\s*\(\s*id\s*,\s*artisan_id\s*\)",
+        sql,
+        re.IGNORECASE,
+    )
+    assert re.search(
+        r"UNIQUE\s*\(\s*artisan_id\s*,\s*proposal_id\s*,\s*payload_hash\s*\)",
+        sql,
+        re.IGNORECASE,
+    )

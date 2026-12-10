@@ -38,7 +38,7 @@ from app.agents.prompts.router import (
 )
 from app.agents.registry import AgentRegistry
 from app.agents.router import route_intent
-from app.db.repos import agent_events, approvals, pieces, proposals, sessions
+from app.db.repos import agent_events, approvals, pieces, proposals, sessions, whatsapp
 from app.domain.approval import Approval as DomainApproval
 from app.domain.approval import Decision, can_execute, classify, payload_hash
 from app.domain.approval import Proposal as DomainProposal
@@ -282,6 +282,23 @@ _ASSISTANT_NOT_CONNECTED_BY_LANG: dict[str, str] = {
     "hi": "सहायक अभी जुड़ा नहीं है।",
     "mr": "सहाय्यक अजून जोडलेला नाही.",
 }
+
+_WHATSAPP_CONFIRM_PROMPT_BY_LANG: dict[str, str] = {
+    "hi": "कृपया हाँ या ना में जवाब दें।",
+    "mr": "कृपया हो किंवा नाही उत्तर द्या.",
+    "ta": "தயவுசெய்து ஆம் அல்லது இல்லை என பதிலளிக்கவும்.",
+    "bn": "অনুগ্রহ করে হ্যাঁ বা না উত্তর দিন।",
+    "te": "దయచేసి అవును లేదా కాదు అని సమాధానం ఇవ్వండి.",
+    "gu": "કૃપા કરીને હા કે ના માં જવાબ આપો.",
+    "en": "Please reply Haan or Na to confirm.",
+}
+
+
+def _format_unheard_whatsapp_proposal(spoken_summary: str, locale: str) -> str:
+    lang = locale.strip().lower().split("-", 1)[0].split("_", 1)[0]
+    prompt = _WHATSAPP_CONFIRM_PROMPT_BY_LANG.get(lang, _WHATSAPP_CONFIRM_PROMPT_BY_LANG["en"])
+    summary = spoken_summary.strip()
+    return f"{summary}\n{prompt}" if summary else prompt
 
 
 def _is_llm_configured(deps: Deps) -> bool:
@@ -926,6 +943,45 @@ async def _process_pending_in_tx(
         approval_channel = "button"
         utterance_for_log: str | None = None
     else:
+        if turn.channel == "whatsapp" and not whatsapp.is_proposal_delivered(
+            conn,
+            artisan_id,
+            pending["id"],
+            pending["payload_hash"],
+            sent_at=turn.sent_at,
+        ):
+            _record_event(
+                conn,
+                artisan_id=artisan_id,
+                session_id=session_id,
+                piece_id=event_piece_id,
+                turn_id=turn_id,
+                step="pending_proposal",
+                agent_name="approval_gate",
+                latency_ms=_elapsed_ms(started),
+                ok=False,
+                extra={
+                    "proposal_id": str(pending["id"]),
+                    "reason": "whatsapp_proposal_not_delivered",
+                },
+            )
+            return (
+                True,
+                _StepOutcome(
+                    reply_native=_format_unheard_whatsapp_proposal(
+                        str(pending["spoken_summary"]),
+                        locale,
+                    ),
+                    reply_en=(
+                        "Please review this pending proposal and reply Haan or Na to confirm."
+                    ),
+                    proposal=ProposalView.from_row(pending),
+                    agent_name="approval_gate",
+                    piece_id=effective_piece_id,
+                    override_piece=prop_piece_id is not None,
+                ),
+                None,
+            )
         decision = classify(utterance, locale)
         approval_channel = (
             "voice" if (turn.audio is not None and turn.channel == "pwa") else turn.channel

@@ -1500,6 +1500,15 @@ def admin_settings(
     jwt_secret = str(getattr(settings, "jwt_secret", "") or "")
     rzp_key_id = str(getattr(settings, "razorpay_key_id", "") or "").strip()
     rzp_key_secret = str(getattr(settings, "razorpay_key_secret", "") or "").strip()
+    wa_configured = all(
+        bool(str(getattr(settings, field, "") or "").strip())
+        for field in (
+            "whatsapp_verify_token",
+            "whatsapp_app_secret",
+            "whatsapp_access_token",
+            "whatsapp_phone_number_id",
+        )
+    )
     return AdminSettingsResponse(
         environment=settings.app_env,
         demo_otp=bool(getattr(settings, "demo_mode", False)),
@@ -1518,6 +1527,7 @@ def admin_settings(
             ),
             "jwt_secret_changed": bool(jwt_secret and jwt_secret != "change-me"),
             "razorpay": bool(rzp_key_id.startswith("rzp_test_") and rzp_key_secret),
+            "whatsapp": wa_configured,
         },
     )
 

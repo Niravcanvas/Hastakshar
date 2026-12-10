@@ -108,6 +108,13 @@ Order = {"id","piece_id","buyer","amount_inr","channel","status","piece_title": 
 
 `POST /ondc/search`, `POST /ondc/select`, `POST /ondc/init`, `POST /ondc/confirm` (*public*, rate-limited per client IP). Enabled only when `ONDC_SANDBOX_ENABLED=true` (`404` otherwise). Every response carries `"mock": true` and `"network": "ondc-sandbox"`, and `confirm` writes nothing. See [ONDC.md](ONDC.md).
 
+## WhatsApp Cloud API webhook
+
+Mounted outside `/api/v1` at `/webhooks/whatsapp`. Requires all four settings (`WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`); when any is empty, both routes return `503 upstream_unavailable`. See [WHATSAPP.md](WHATSAPP.md).
+
+- `GET /webhooks/whatsapp` (*public* Meta verification handshake): checks `hub.mode == "subscribe"` and constant-time matches `hub.verify_token` against `WHATSAPP_VERIFY_TOKEN` (`403` otherwise), and echoes `hub.challenge` as plain text (`400` if missing).
+- `POST /webhooks/whatsapp` (*public* Meta webhook): verifies `X-Hub-Signature-256` (constant-time HMAC-SHA256 over the raw body with `WHATSAPP_APP_SECRET`, `403` on mismatch) before parsing JSON. Maps sender numbers to existing onboarded artisans only (unknown or non-onboarded senders get one rate-limited fixed reply and never create accounts or call models). Deduplicates inbound `message_id` atomically across concurrent deliveries. Text and voice notes (media downloaded only from Meta HTTPS hosts within `MAX_AUDIO_BYTES`, `422` on invalid/oversized media) run through the coordinator turn pipeline with `channel="whatsapp"`. **Unheard proposals are never approvable:** a `HAAN`/`NA` from WhatsApp can decide a pending proposal only if that exact `(proposal_id, payload_hash)` was already successfully delivered to WhatsApp; otherwise the summary is sent first and delivery is recorded only after the Graph API send succeeds.
+
 ## Admin (admin role)
 
 Admin role comes from `ADMIN_PHONES` allowlist in env (anonymous → `401`, non-admin → `403`).

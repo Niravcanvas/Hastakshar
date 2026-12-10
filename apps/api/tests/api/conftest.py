@@ -25,6 +25,7 @@ class FakeSettings:
     admin_phones: str = "+919999999999"
     session_ttl_seconds: int = 3600
     otp_ttl_seconds: int = 600
+    max_audio_bytes: int = 2 * 1024 * 1024
     max_photo_bytes: int = 8 * 1024 * 1024
     stt_min_confidence: float = 0.5
     redis_url: str = "redis://localhost:6379/0"
@@ -34,6 +35,10 @@ class FakeSettings:
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""
+    whatsapp_verify_token: str = ""
+    whatsapp_app_secret: str = ""
+    whatsapp_access_token: str = ""
+    whatsapp_phone_number_id: str = ""
     ondc_sandbox_enabled: bool = False
 
 

@@ -312,6 +312,7 @@ class RecordingConn:
         self.sessions: dict[UUID, dict[str, Any]] = {}
         self.messages: list[dict[str, Any]] = []
         self.agent_events: list[dict[str, Any]] = []
+        self.whatsapp_proposal_deliveries: dict[tuple[UUID, UUID, str], dict[str, Any]] = {}
         self.in_transaction = 0
         self.committed_count = 0
         self.rolled_back_count = 0
@@ -325,6 +326,7 @@ class RecordingConn:
             copy.deepcopy(self.sessions),
             copy.deepcopy(self.messages),
             copy.deepcopy(self.agent_events),
+            copy.deepcopy(self.whatsapp_proposal_deliveries),
         )
         self.in_transaction += 1
         try:
@@ -337,6 +339,7 @@ class RecordingConn:
                 self.sessions,
                 self.messages,
                 self.agent_events,
+                self.whatsapp_proposal_deliveries,
             ) = snapshot
             self.rolled_back_count += 1
             raise
@@ -592,6 +595,40 @@ class RecordingConn:
             row = self.sessions.get(sid)
             match = row if row is not None and row["artisan_id"] == artisan_id else None
             return _RecordingCursor(match, [match] if match else [])
+
+        if "FROM SESSIONS WHERE ARTISAN_ID = %S AND CHANNEL = %S" in normalized:
+            artisan_id, channel = args
+            matches = [
+                sess
+                for sess in self.sessions.values()
+                if sess["artisan_id"] == artisan_id and sess["channel"] == channel
+            ]
+            matches.sort(key=lambda r: r["created_at"], reverse=True)
+            return _RecordingCursor(matches[0] if matches else None, matches[:1])
+
+        if "FROM WHATSAPP_PROPOSAL_DELIVERIES WHERE ARTISAN_ID = %S" in normalized:
+            artisan_id, proposal_id, p_hash, sent_at = args
+            row = self.whatsapp_proposal_deliveries.get((artisan_id, proposal_id, p_hash))
+            if row is not None and row["delivered_at"] > sent_at:
+                row = None
+            return _RecordingCursor(
+                {"?column?": 1} if row is not None else None,
+                [{"?column?": 1}] if row is not None else [],
+            )
+
+        if normalized.startswith("INSERT INTO WHATSAPP_PROPOSAL_DELIVERIES"):
+            artisan_id, proposal_id, p_hash, wa_msg_id = args
+            key = (artisan_id, proposal_id, p_hash)
+            row = {
+                "id": uuid4(),
+                "artisan_id": artisan_id,
+                "proposal_id": proposal_id,
+                "payload_hash": p_hash,
+                "wa_message_id": wa_msg_id,
+                "delivered_at": self.now,
+            }
+            self.whatsapp_proposal_deliveries[key] = row
+            return _RecordingCursor(row, [row])
 
         if normalized.startswith("INSERT INTO MESSAGES"):
             artisan_id, session_id, role, content_native, content_en, locale, agent_name = args

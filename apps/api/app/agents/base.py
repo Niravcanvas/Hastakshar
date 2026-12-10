@@ -183,6 +183,8 @@ class TurnInput(BaseModel):
     audio_content_type: str | None = None
     audio_key: str | None = None
     channel: ChannelKind = "pwa"
+    # When the person sent it, for channels that deliver late or out of order.
+    sent_at: datetime | None = None
     proposal_id: UUID | None = None
     decision: Literal["HAAN", "NA"] | None = None
 

@@ -44,6 +44,24 @@ def get(
     ).fetchone()
 
 
+def get_latest_for_channel(
+    conn: psycopg.Connection[dict[str, Any]],
+    artisan_id: UUID,
+    channel: str,
+) -> dict[str, Any] | None:
+    """Fetch the most recent session for an artisan on a specific channel."""
+    return conn.execute(
+        """
+        SELECT *
+        FROM sessions
+        WHERE artisan_id = %s AND channel = %s
+        ORDER BY created_at DESC
+        LIMIT 1
+        """,
+        (artisan_id, channel),
+    ).fetchone()
+
+
 def add_message(
     conn: psycopg.Connection[dict[str, Any]],
     artisan_id: UUID,
