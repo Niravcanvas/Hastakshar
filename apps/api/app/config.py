@@ -30,6 +30,13 @@ class Settings(BaseSettings):
     gemini_stt_model: str = "gemini-3.5-transcribe"
     gemini_tts_model: str = "gemini-3.8-flash-tts"
     gemini_tts_voice: str = "Kore"
+    llm_provider: Literal["gemini", "groq"] = "gemini"
+    stt_provider: Literal["gemini", "faster_whisper"] = "gemini"
+    tts_provider: Literal["gemini", "none"] = "gemini"
+    groq_api_key: str = ""
+    groq_model: str = "qwen/qwen3.8-27b"
+    whisper_model: str = "base"
+    whisper_compute_type: str = "int8"
     stt_min_confidence: float = 0.5
     max_audio_bytes: int = 2097152
     max_photo_bytes: int = 8388608

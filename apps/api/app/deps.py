@@ -31,9 +31,11 @@ from app.db.repos import auth_sessions
 from app.domain.canonical import to_utc_iso
 from app.services.errors import PaymentConfigError, PaymentUnavailable, WhatsAppUnavailable
 from app.services.llm import LLM, GeminiLLM
+from app.services.llm.groq import GroqLLM
 from app.services.otp import MSG91OTP, DemoModeOTP, OTPProvider, OTPUnavailable, TwilioOTP
 from app.services.payments import RazorpayClient
 from app.services.speech import STT, TTS, GeminiSTT, GeminiTTS
+from app.services.speech.faster_whisper import FasterWhisperSTT
 from app.services.storage import S3Storage, Storage, key_for
 from app.services.storage.s3 import build_s3_client
 from app.services.whatsapp import WhatsAppClient
@@ -466,7 +468,9 @@ def get_llm(
     settings: Annotated[Settings, Depends(get_settings)],
     client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
 ) -> LLM:
-    """Instantiate the Gemini LLM service."""
+    """Instantiate the configured LLM service (Groq or Gemini)."""
+    if settings.llm_provider == "groq":
+        return GroqLLM(settings, client=client)
     return GeminiLLM(settings, client=client)
 
 
@@ -474,15 +478,19 @@ def get_stt(
     settings: Annotated[Settings, Depends(get_settings)],
     client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
 ) -> STT:
-    """Instantiate the Gemini STT service."""
+    """Instantiate the configured STT service (faster-whisper or Gemini)."""
+    if settings.stt_provider == "faster_whisper":
+        return FasterWhisperSTT(settings)
     return GeminiSTT(settings, client=client)
 
 
 def get_tts(
     settings: Annotated[Settings, Depends(get_settings)],
     client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
-) -> TTS:
-    """Instantiate the Gemini TTS service."""
+) -> TTS | None:
+    """Instantiate the configured TTS service, or None to use client-side speechSynthesis."""
+    if settings.tts_provider == "none":
+        return None
     return GeminiTTS(settings, client=client)
 
 
@@ -747,7 +755,7 @@ StorageDep = Annotated[Storage, Depends(get_storage)]
 OTPDep = Annotated[OTPProvider, Depends(get_otp)]
 LLMDep = Annotated[LLM, Depends(get_llm)]
 STTDep = Annotated[STT, Depends(get_stt)]
-TTSDep = Annotated[TTS, Depends(get_tts)]
+TTSDep = Annotated[TTS | None, Depends(get_tts)]
 AgentRegistryDep = Annotated[AgentRegistry, Depends(get_agent_registry)]
 RazorpayDep = Annotated[RazorpayClient, Depends(get_razorpay_client)]
 WhatsAppDep = Annotated[WhatsAppClient, Depends(get_whatsapp_client)]
