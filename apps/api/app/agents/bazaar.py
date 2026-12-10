@@ -242,7 +242,7 @@ def build_ondc_catalog_item(
     photos, _ = _parse_photos(piece.get("photos"))
     short_desc = str(pre.story_en or pre.story_native or pre.title)
     long_desc = str(pre.story_en or pre.story_native or short_desc)
-    craft = str(_field(artisan, "craft") or "Handloom").strip() or "Handloom"
+    craft = str(_field(artisan, "craft") or "Handmade Craft").strip() or "Handmade Craft"
     cluster = str(_field(artisan, "cluster") or "").strip()
     village = str(_field(artisan, "village") or "").strip()
     maker_name = str(
