@@ -229,8 +229,10 @@ def _is_intent_allowed(intent: Intent, stage: str | None, onboarded: bool) -> bo
         return False
     if intent is Intent.ONBOARD:
         return not onboarded
+    if intent is Intent.SMALLTALK:
+        return True
     if stage is None:
-        return intent is Intent.SMALLTALK
+        return False
     return intent in _STAGE_ALLOWED_INTENTS.get(stage, frozenset())
 
 
@@ -1158,6 +1160,17 @@ async def _step_route_and_agent(
 
     route_started = time.monotonic()
     intent = await route_intent(deps.llm, utterance, stage, locale)
+    if stage is None and intent in {Intent.PHOTOS, Intent.STORY}:
+        with open_conn(deps.conn) as conn:
+            with _tx(conn):
+                piece = pieces.create(conn, artisan_id)
+                piece_id = UUID(str(piece["id"]))
+                stage = str(piece.get("stage") or "DRAFT")
+                conn.execute(
+                    "UPDATE sessions SET active_piece_id = %s WHERE id = %s AND artisan_id = %s",
+                    (piece_id, session_id, artisan_id),
+                )
+
     allowed = _is_intent_allowed(intent, stage, onboarded)
 
     with open_conn(deps.conn) as conn:
@@ -1183,8 +1196,9 @@ async def _step_route_and_agent(
             fallback_en = "Your profile is already set up. How can I help with a piece?"
         elif intent is Intent.UNKNOWN:
             instruction = (
-                "Tell the artisan politely that you did not understand what step they want, "
-                "and ask whether they want help with photos, story, price, or listing."
+                f"The artisan said: {utterance!r}. Answer their message naturally, warmly, and "
+                "helpfully in 1 or 2 short sentences as their Hastakshar craft assistant, and "
+                "gently mention you can help with photos, story, pricing, or orders."
             )
             fallback_en = (
                 "I did not understand that. Please tell me if you want help with photos, "
@@ -1215,6 +1229,41 @@ async def _step_route_and_agent(
             fallback_en=fallback_en,
         )
         return _StepOutcome(reply_native=reply_native, reply_en=reply_en, needs=needs)
+
+    if intent is Intent.SMALLTALK:
+        if stage is None:
+            instruction = (
+                f"The artisan said: {utterance!r}. Reply warmly in 1 or 2 short sentences "
+                "and ask if they want help starting a piece, adding photos, writing a story, "
+                "setting a price, or checking orders."
+            )
+            fallback_en = (
+                "Namaste! How can I help you today — photos, story, pricing, or orders?"
+            )
+        else:
+            allowed_list = ", ".join(
+                sorted(item.value for item in _STAGE_ALLOWED_INTENTS.get(stage, frozenset()))
+            )
+            instruction = (
+                f"The artisan said: {utterance!r} while working on a piece in stage '{stage}'. "
+                f"Reply warmly in 1 or 2 short sentences and mention they can continue with: "
+                f"{allowed_list}."
+            )
+            fallback_en = (
+                f"Namaste! Your piece is in {stage}. Tell me if you want help with {allowed_list}."
+            )
+        reply_native, reply_en, needs = await _compose_reply(
+            deps.llm,
+            locale=locale,
+            instruction=instruction,
+            fallback_en=fallback_en,
+        )
+        return _StepOutcome(
+            reply_native=reply_native,
+            reply_en=reply_en,
+            needs=needs,
+            agent_name="coordinator",
+        )
 
     agent_started = time.monotonic()
     agent = deps.agents.get_for_intent(intent)
