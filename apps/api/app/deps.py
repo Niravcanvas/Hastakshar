@@ -20,7 +20,7 @@ import psycopg
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import Depends, Header, HTTPException, Request, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_serializer
 
 from app.agents import bazaar, darpan, kahani, mol, order_accept
 from app.agents.registry import AgentRegistry, default_registry
@@ -88,6 +88,14 @@ class PhotoOut(BaseModel):
     key: str
     sha256: str
     bytes: int | None = None
+    url: str | None = None
+
+    @model_serializer
+    def _serialize(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"key": self.key, "sha256": self.sha256, "bytes": self.bytes}
+        if self.url is not None:
+            out["url"] = self.url
+        return out
 
 
 class MarketBandOut(BaseModel):
@@ -236,6 +244,11 @@ def serialize_piece(row: Mapping[str, Any]) -> PieceOut:
             key=str(item["key"]),
             sha256=str(item["sha256"]),
             bytes=int(item["bytes"]) if item.get("bytes") is not None else None,
+            url=(
+                str(item["url"])
+                if item.get("url")
+                else (f"/{item['key']}" if str(item["key"]).startswith("photos/") else None)
+            ),
         )
         for item in (row.get("photos") or [])
         if isinstance(item, Mapping) and "key" in item and "sha256" in item
