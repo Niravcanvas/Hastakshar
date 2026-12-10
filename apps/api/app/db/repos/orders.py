@@ -20,6 +20,8 @@ def create(
     buyer: str,
     amount_inr: Decimal | int,
     channel: str = "storefront",
+    razorpay_order_id: str | None = None,
+    razorpay_payment_id: str | None = None,
 ) -> dict[str, Any]:
     """Create a new PENDING order for an artisan's piece."""
     if isinstance(amount_inr, float):
@@ -29,15 +31,49 @@ def create(
 
     row = conn.execute(
         """
-        INSERT INTO orders (artisan_id, piece_id, buyer, amount_inr, channel)
-        VALUES (%s, %s, %s, %s, %s)
+        INSERT INTO orders (
+            artisan_id,
+            piece_id,
+            buyer,
+            amount_inr,
+            channel,
+            razorpay_order_id,
+            razorpay_payment_id
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
         RETURNING *
         """,
-        (artisan_id, piece_id, buyer, amount_inr, channel),
+        (
+            artisan_id,
+            piece_id,
+            buyer,
+            amount_inr,
+            channel,
+            razorpay_order_id,
+            razorpay_payment_id,
+        ),
     ).fetchone()
     if row is None:
         raise RuntimeError("Failed to create order.")
     return row
+
+
+def has_paid_checkout(
+    conn: psycopg.Connection[dict[str, Any]],
+    artisan_id: UUID,
+    piece_id: UUID,
+) -> bool:
+    """Return True if the artisan's piece already has a paid Razorpay order."""
+    row = conn.execute(
+        """
+        SELECT id
+        FROM orders
+        WHERE artisan_id = %s AND piece_id = %s AND razorpay_order_id IS NOT NULL
+        LIMIT 1
+        """,
+        (artisan_id, piece_id),
+    ).fetchone()
+    return row is not None
 
 
 def get(

@@ -51,12 +51,38 @@ const mediaSources = uniqueSources([
   ...devOrigins,
 ]);
 
-const connectSources = uniqueSources([
-  "'self'",
-  apiOrigin,
-  storageOrigin,
-  ...devOrigins,
-]);
+function buildCsp({ allowRazorpay }: { allowRazorpay: boolean }): string {
+  const scriptSrc = uniqueSources([
+    "'self'",
+    "'unsafe-inline'",
+    isDev ? "'unsafe-eval'" : undefined,
+    allowRazorpay ? "https://checkout.razorpay.com" : undefined,
+  ]);
+  const connectSrc = uniqueSources([
+    "'self'",
+    apiOrigin,
+    storageOrigin,
+    ...devOrigins,
+    allowRazorpay ? "https://api.razorpay.com" : undefined,
+    allowRazorpay ? "https://checkout.razorpay.com" : undefined,
+  ]);
+  const directives = [
+    "default-src 'self'",
+    `script-src ${scriptSrc}`,
+    "style-src 'self' 'unsafe-inline'",
+    `img-src ${mediaSources}`,
+    `media-src ${mediaSources}`,
+    "font-src 'self' data:",
+    `connect-src ${connectSrc}`,
+    ...(allowRazorpay
+      ? ["frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com"]
+      : []),
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'self'",
+  ];
+  return directives.join("; ");
+}
 
 const securityHeaders = [
   { key: "X-DNS-Prefetch-Control", value: "on" },
@@ -66,18 +92,7 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "microphone=(self), camera=(self), geolocation=()" },
   {
     key: "Content-Security-Policy",
-    value: [
-      "default-src 'self'",
-      `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-      "style-src 'self' 'unsafe-inline'",
-      `img-src ${mediaSources}`,
-      `media-src ${mediaSources}`,
-      "font-src 'self' data:",
-      `connect-src ${connectSources}`,
-      "object-src 'none'",
-      "base-uri 'self'",
-      "frame-ancestors 'self'",
-    ].join("; "),
+    value: buildCsp({ allowRazorpay: false }),
   },
 ];
 
@@ -139,6 +154,15 @@ const nextConfig: NextConfig = {
       {
         source: "/sw.js",
         headers: [{ key: "Cache-Control", value: "no-cache" }],
+      },
+      {
+        source: "/shop/:id/checkout",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: buildCsp({ allowRazorpay: true }),
+          },
+        ],
       },
       ...PUBLIC_MARKETING_ROUTES.map((source) => ({
         source,

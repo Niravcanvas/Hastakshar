@@ -13,6 +13,7 @@ from app.db.repos import (
     admin,
     agent_events,
     approvals,
+    checkouts,
     inquiries,
     orders,
     pieces,
@@ -28,6 +29,7 @@ SCOPED_MODULES: tuple[ModuleType, ...] = (
     approvals,
     inquiries,
     orders,
+    checkouts,
     agent_events,
     provenance,
     sessions,
@@ -35,6 +37,7 @@ SCOPED_MODULES: tuple[ModuleType, ...] = (
 
 REPOS_DIR = Path(__file__).resolve().parents[1] / "app" / "db" / "repos"
 MIGRATION_0002_PATH = Path(__file__).resolve().parents[1] / "migrations" / "0002_integrity.sql"
+MIGRATION_0004_PATH = Path(__file__).resolve().parents[1] / "migrations" / "0004_checkout.sql"
 
 SENTINEL_STRINGS = (
     "SENTINEL_TITLE",
@@ -342,8 +345,11 @@ def test_all_scoped_repo_functions_filter_by_artisan_id_and_parameterize() -> No
             buyer="SENTINEL_BUYER",
             amount_inr=2600,
             channel="storefront",
+            razorpay_order_id="order_test_1",
+            razorpay_payment_id="pay_test_1",
         ),
     )
+    record_call(orders, "has_paid_checkout", conn, lambda: orders.has_paid_checkout(conn, aid, pid))
     record_call(orders, "get", conn, lambda: orders.get(conn, aid, ord_id))
     record_call(orders, "list_for_artisan", conn, lambda: orders.list_for_artisan(conn, aid))
     order_conn = _FakeConn(
@@ -356,6 +362,43 @@ def test_all_scoped_repo_functions_filter_by_artisan_id_and_parameterize() -> No
         lambda: orders.advance(order_conn, aid, ord_id, "ACCEPTED"),
     )
     assert "FOR UPDATE" in order_conn.calls[0][0].upper()
+
+    from decimal import Decimal
+
+    chk_id = uuid4()
+    record_call(
+        checkouts,
+        "create",
+        conn,
+        lambda: checkouts.create(
+            conn,
+            aid,
+            piece_id=pid,
+            razorpay_order_id="order_test_chk_1",
+            buyer_name="SENTINEL_BUYER",
+            buyer_contact="+919800000000",
+            amount_inr=Decimal("2600"),
+            amount_paise=260000,
+        ),
+    )
+    record_call(
+        checkouts,
+        "has_paid_for_piece",
+        conn,
+        lambda: checkouts.has_paid_for_piece(conn, aid, pid),
+    )
+    record_call(
+        checkouts,
+        "mark_paid",
+        conn,
+        lambda: checkouts.mark_paid(
+            conn,
+            aid,
+            chk_id,
+            razorpay_payment_id="pay_test_chk_1",
+            order_id=ord_id,
+        ),
+    )
 
     record_call(
         agent_events,
@@ -589,3 +632,23 @@ def test_mark_decided_approved_requires_haan_row() -> None:
     src = inspect.getsource(proposals.mark_decided)
     assert "a.decision = 'HAAN'" in src
     assert "a.payload_hash = proposals.payload_hash" in src
+
+
+def test_migration_0004_checkout_uniqueness_and_scoping_static() -> None:
+    assert MIGRATION_0004_PATH.is_file()
+    sql = MIGRATION_0004_PATH.read_text(encoding="utf-8")
+    assert re.search(
+        r"artisan_id\s+UUID\s+NOT\s+NULL\s+REFERENCES\s+artisans\s*\(\s*id\s*\)",
+        sql,
+        re.IGNORECASE,
+    )
+    assert re.search(
+        r"FOREIGN\s+KEY\s*\(\s*piece_id\s*,\s*artisan_id\s*\)\s*"
+        r"REFERENCES\s+pieces\s*\(\s*id\s*,\s*artisan_id\s*\)",
+        sql,
+        re.IGNORECASE,
+    )
+    assert "idx_orders_razorpay_order_id" in sql
+    assert "idx_orders_razorpay_payment_id" in sql
+    assert "idx_orders_one_paid_checkout_per_piece" in sql
+    assert "idx_checkout_orders_one_paid_per_piece" in sql

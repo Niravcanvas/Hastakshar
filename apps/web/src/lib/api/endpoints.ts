@@ -18,6 +18,7 @@ import {
   ProposalSchema,
   ProvenanceKeyResponseSchema,
   PublicCheckoutResponseSchema,
+  PublicCheckoutVerifyResponseSchema,
   PublicInquiryResponseSchema,
   PublicPieceSchema,
   PublicStoryResponseSchema,
@@ -42,6 +43,7 @@ import {
   type Proposal,
   type ProvenanceKeyResponse,
   type PublicCheckoutResponse,
+  type PublicCheckoutVerifyResponse,
   type PublicInquiryResponse,
   type PublicPiece,
   type PublicStoryResponse,
@@ -404,6 +406,35 @@ export function createPublicCheckout(
     body,
     idempotencyKey,
     schema: PublicCheckoutResponseSchema,
+  });
+}
+
+export function verifyPublicCheckout(
+  body: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  },
+  idempotencyKey: string = createIdempotencyKey()
+): Promise<PublicCheckoutVerifyResponse> {
+  return request("/public/checkout/verify", {
+    method: "POST",
+    auth: false,
+    skipAuthRedirect: true,
+    body,
+    idempotencyKey,
+    schema: PublicCheckoutVerifyResponseSchema,
+  });
+}
+
+export function requestOrderAcceptance(
+  orderId: string,
+  idempotencyKey: string = createIdempotencyKey()
+): Promise<Proposal> {
+  return request(`/orders/${encodeURIComponent(orderId)}/request-acceptance`, {
+    method: "POST",
+    idempotencyKey,
+    schema: ProposalSchema,
   });
 }
 

@@ -130,6 +130,7 @@ export default async function BuyerPiecePage({ params }: PageProps) {
           <div className="space-y-3 pt-1">
             <LinkButton
               href={`/shop/${encodeURIComponent(product.id)}/checkout`}
+              fullLoad
               variant="primary"
               fullWidth
             >

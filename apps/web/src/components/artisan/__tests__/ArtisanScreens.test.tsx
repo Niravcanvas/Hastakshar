@@ -5,6 +5,7 @@ import { ArtisanSessionProvider } from "@/components/artisan/ArtisanSessionConte
 import { OrderDetailScreen } from "@/components/artisan/OrderDetailScreen";
 import { ProfileHelpScreen } from "@/components/artisan/ProfileHelpScreen";
 import { ProfileWorkScreen } from "@/components/artisan/ProfileWorkScreen";
+import { SalesScreen } from "@/components/artisan/SalesScreen";
 import { SignInScreen } from "@/components/auth/SignInScreen";
 import { ALL_LANGUAGE_OPTIONS, getChromeStrings, LOCALE_STORAGE_KEY } from "@/lib/i18n";
 import { setSessionToken } from "@/lib/session";
@@ -147,5 +148,100 @@ describe("Artisan UI screens & guardrails", () => {
   it("provides localized strings for every supported locale", () => {
     const titles = new Set(ALL_LANGUAGE_OPTIONS.map((opt) => getChromeStrings(opt.code).chooseLangTitle));
     expect(titles.size).toBe(ALL_LANGUAGE_OPTIONS.length);
+  });
+
+  it("routes SalesScreen order acceptance through request-acceptance and HAAN proposal, never /advance", async () => {
+    const order = {
+      id: "ord-pending-1",
+      piece_id: "piece-1",
+      buyer: "Rhea (+919811112233)",
+      amount_inr: "3200",
+      channel: "storefront",
+      status: "PENDING",
+      piece_title: "Ikat Stole",
+      created_at: "2026-12-10T10:00:00Z",
+    };
+    const proposal = {
+      id: "prop-accept-1",
+      kind: "order_accept",
+      spoken_summary: "New order for Ikat Stole at 3200 rupees. Accept this order? Yes or no?",
+      payload: { order_id: "ord-pending-1", piece_id: "piece-1", amount_inr: "3200" },
+      payload_hash: "abc123",
+      status: "pending",
+      expires_at: "2026-12-11T10:00:00Z",
+    };
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.endsWith("/api/v1/me")) {
+        return new Response(JSON.stringify(TEST_ARTISAN), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/v1/orders") && method === "GET") {
+        return new Response(JSON.stringify({ items: [order], next_cursor: null }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/v1/inquiries") && method === "GET") {
+        return new Response(JSON.stringify({ items: [], next_cursor: null }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/v1/proposals/pending")) {
+        return new Response(JSON.stringify({ error: { code: "not_found", message: "none" } }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/v1/orders/ord-pending-1/request-acceptance") && method === "POST") {
+        return new Response(JSON.stringify(proposal), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/v1/turn") && method === "POST") {
+        order.status = "ACCEPTED";
+        return new Response(
+          JSON.stringify({
+            turn_id: "t-1",
+            transcript: null,
+            reply: { text_native: "Accepted", text_en: "Accepted", audio_url: null, lang: "en-IN" },
+            proposal: null,
+            piece: null,
+            needs: null,
+            degraded: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response("{}", { status: 404 });
+    });
+
+    render(
+      <ArtisanSessionProvider>
+        <SalesScreen />
+      </ArtisanSessionProvider>
+    );
+
+    const acceptBtn = await screen.findByRole("button", { name: "Accept order" });
+    fireEvent.click(acceptBtn);
+
+    expect(await screen.findByText(proposal.spoken_summary)).toBeTruthy();
+    const haanBtn = screen.getByRole("button", { name: /Haan/i });
+    fireEvent.click(haanBtn);
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(([u]) => String(u).endsWith("/api/v1/turn"))
+      ).toBe(true);
+    });
+    expect(
+      fetchMock.mock.calls.some(([u]) => String(u).includes("/advance"))
+    ).toBe(false);
   });
 });

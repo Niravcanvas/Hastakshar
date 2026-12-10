@@ -15,6 +15,7 @@ import {
   getPiece,
   listOrders,
   postButtonDecision,
+  requestOrderAcceptance,
   type Order,
   type Proposal,
 } from "@/lib/api";
@@ -84,6 +85,24 @@ export function OrderDetailScreen({ orderId }: { orderId: string }) {
       active = false;
     };
   }, [artisan, fetchOrder]);
+
+  async function handleRequestAcceptance() {
+    if (!order || submitting) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const proposal = await requestOrderAcceptance(order.id, createIdempotencyKey());
+      setPendingProposal(proposal);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setErrorMsg(err.isUnavailable ? strings.notAvailableYet : err.message);
+      } else {
+        setErrorMsg(strings.errorGeneric);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function handleProposalDecision(decision: "HAAN" | "NA") {
     if (!pendingProposal || submitting) return;
@@ -231,6 +250,16 @@ export function OrderDetailScreen({ orderId }: { orderId: string }) {
                 className="!grid-cols-1"
               />
             </div>
+          ) : order.status === "PENDING" ? (
+            <Button
+              variant="primary"
+              fullWidth
+              disabled={submitting}
+              onClick={() => void handleRequestAcceptance()}
+              className="min-h-[56px]"
+            >
+              {strings.acceptOrder}
+            </Button>
           ) : order.status === "ACCEPTED" ? (
             <Button
               variant="primary"

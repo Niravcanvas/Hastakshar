@@ -237,6 +237,7 @@ export default async function StoryPage({ params }: PageProps) {
           <div className="md:hidden space-y-2.5 pt-1">
             <LinkButton
               href={`/shop/${encodeURIComponent(piece.id)}/checkout`}
+              fullLoad
               variant="primary"
               fullWidth
               className="tabular-nums"

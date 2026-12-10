@@ -14,6 +14,7 @@ import {
   listInquiries,
   listOrders,
   postButtonDecision,
+  requestOrderAcceptance,
   type Inquiry,
   type Order,
   type Proposal,
@@ -135,6 +136,23 @@ export function SalesScreen() {
     try {
       await advanceOrder(orderId, to, createIdempotencyKey());
       await loadSales();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setActionError(err.isUnavailable ? strings.notAvailableYet : err.message);
+      } else {
+        setActionError(strings.errorGeneric);
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleRequestOrderAcceptance(orderId: string) {
+    setActionError(null);
+    setBusyId(orderId);
+    try {
+      const proposal = await requestOrderAcceptance(orderId, createIdempotencyKey());
+      setPendingProposal(proposal);
     } catch (err) {
       if (err instanceof ApiError) {
         setActionError(err.isUnavailable ? strings.notAvailableYet : err.message);
@@ -371,6 +389,18 @@ export function SalesScreen() {
                           naSub: strings.naSub,
                         }}
                       />
+                    </div>
+                  ) : order.status === "PENDING" ? (
+                    <div className="pt-1 border-t border-neutral-line">
+                      <Button
+                        variant="primary"
+                        fullWidth
+                        disabled={busyId === order.id}
+                        onClick={() => void handleRequestOrderAcceptance(order.id)}
+                        className="mt-3"
+                      >
+                        <span>{strings.acceptOrder}</span>
+                      </Button>
                     </div>
                   ) : order.status === "ACCEPTED" ? (
                     <div className="pt-1 border-t border-neutral-line">

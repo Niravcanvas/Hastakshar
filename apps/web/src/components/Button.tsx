@@ -43,6 +43,8 @@ export interface LinkButtonProps extends Omit<AnchorHTMLAttributes<HTMLAnchorEle
   href: string;
   variant?: ButtonVariant;
   fullWidth?: boolean;
+  /** Load a new document, for pages that need their own response headers. */
+  fullLoad?: boolean;
   children: ReactNode;
 }
 
@@ -50,16 +52,21 @@ export function LinkButton({
   href,
   variant = "primary",
   fullWidth = false,
+  fullLoad = false,
   className,
   children,
   ...rest
 }: LinkButtonProps) {
+  const classes = cn(BASE_CLASSES, VARIANT_CLASSES[variant], fullWidth && "w-full", className);
+  if (fullLoad) {
+    return (
+      <a href={href} {...rest} className={classes}>
+        {children}
+      </a>
+    );
+  }
   return (
-    <Link
-      href={href}
-      {...rest}
-      className={cn(BASE_CLASSES, VARIANT_CLASSES[variant], fullWidth && "w-full", className)}
-    >
+    <Link href={href} {...rest} className={classes}>
       {children}
     </Link>
   );

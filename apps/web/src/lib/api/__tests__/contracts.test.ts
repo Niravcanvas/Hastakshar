@@ -210,6 +210,13 @@ describe("Production CSP headers", () => {
     expect(csp).toContain(
       "media-src 'self' blob: data: https://media.hastakshar.example https://api.hastakshar.example https:"
     );
+    expect(csp).not.toContain("razorpay.com");
+
+    const checkoutRule = headerRules.find((rule) => rule.source === "/shop/:id/checkout");
+    const checkoutCsp = checkoutRule?.headers.find((h) => h.key === "Content-Security-Policy")?.value;
+    expect(checkoutCsp).toBeDefined();
+    expect(checkoutCsp).toContain("https://checkout.razorpay.com");
+    expect(checkoutCsp).toContain("https://api.razorpay.com");
 
     vi.unstubAllEnvs();
     vi.resetModules();

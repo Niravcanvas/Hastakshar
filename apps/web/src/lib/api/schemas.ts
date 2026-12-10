@@ -244,11 +244,25 @@ export type PublicInquiryResponse = z.infer<typeof PublicInquiryResponseSchema>;
 
 export const PublicCheckoutResponseSchema = z.object({
   razorpay_order_id: z.string(),
+  key_id: z.string(),
   amount_inr: MoneySchema,
+  amount_paise: z.number().optional(),
+  currency: z.string().optional().default("INR"),
   mock: z.boolean(),
   test_mode: z.boolean(),
 });
 export type PublicCheckoutResponse = z.infer<typeof PublicCheckoutResponseSchema>;
+
+export const PublicCheckoutVerifyResponseSchema = z.object({
+  verified: z.boolean(),
+  order_id: z.string(),
+  razorpay_order_id: z.string(),
+  razorpay_payment_id: z.string(),
+  amount_inr: MoneySchema,
+  status: z.string(),
+  test_mode: z.boolean().optional().default(true),
+});
+export type PublicCheckoutVerifyResponse = z.infer<typeof PublicCheckoutVerifyResponseSchema>;
 
 export const InquirySchema = z.object({
   id: z.string(),

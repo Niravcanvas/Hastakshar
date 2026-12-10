@@ -22,7 +22,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict
 
-from app.agents import bazaar, darpan, kahani, mol
+from app.agents import bazaar, darpan, kahani, mol, order_accept
 from app.agents.registry import AgentRegistry, default_registry
 from app.config import Settings
 from app.config import get_settings as config_get_settings
@@ -31,6 +31,7 @@ from app.db.repos import auth_sessions
 from app.domain.canonical import to_utc_iso
 from app.services.llm import LLM, GeminiLLM
 from app.services.otp import MSG91OTP, DemoModeOTP, OTPProvider, OTPUnavailable, TwilioOTP
+from app.services.payments import PaymentConfigError, PaymentUnavailable, RazorpayClient
 from app.services.speech import STT, TTS, GeminiSTT, GeminiTTS
 from app.services.storage import S3Storage, Storage, key_for
 from app.services.storage.s3 import build_s3_client
@@ -493,7 +494,23 @@ def get_agent_registry(
     kahani.register(registry)
     mol.register(registry)
     bazaar.register(registry, storage=storage, settings=settings)
+    order_accept.register(registry)
     return registry
+
+
+def get_razorpay_client(
+    settings: Annotated[Settings, Depends(get_settings)],
+    client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
+) -> RazorpayClient:
+    """Instantiate the Razorpay test-mode client, raising 503 when unconfigured or live-keyed."""
+    try:
+        return RazorpayClient(settings, client=client)
+    except (PaymentUnavailable, PaymentConfigError) as exc:
+        raise api_error(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "upstream_unavailable",
+            str(exc),
+        ) from exc
 
 
 def get_clock() -> Callable[[], datetime]:
@@ -715,6 +732,7 @@ LLMDep = Annotated[LLM, Depends(get_llm)]
 STTDep = Annotated[STT, Depends(get_stt)]
 TTSDep = Annotated[TTS, Depends(get_tts)]
 AgentRegistryDep = Annotated[AgentRegistry, Depends(get_agent_registry)]
+RazorpayDep = Annotated[RazorpayClient, Depends(get_razorpay_client)]
 ClockDep = Annotated[Callable[[], datetime], Depends(get_clock)]
 ArtisanDep = Annotated[CurrentArtisan, Depends(current_artisan)]
 AdminDep = Annotated[CurrentArtisan, Depends(require_admin)]

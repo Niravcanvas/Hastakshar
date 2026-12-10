@@ -1,17 +1,100 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Check, CircleAlert, Image as ImageIcon, Lock } from "lucide-react";
 import { Button, LinkButton } from "@/components/Button";
 import {
   ApiError,
   createIdempotencyKey,
   createPublicCheckout,
+  verifyPublicCheckout,
   type PublicCheckoutResponse,
+  type PublicCheckoutVerifyResponse,
   type PublicPiece,
 } from "@/lib/api";
 import { formatOptionalRupees } from "@/lib/format";
 import { getPublicCluster, getPublicMakerName, getPublicPhotoUrl } from "@/lib/publicPiece";
+
+const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+
+interface RazorpayPaymentSuccess {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayPaymentFailed {
+  error?: {
+    description?: string;
+    reason?: string;
+  };
+}
+
+interface RazorpayCheckoutOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  prefill?: {
+    name?: string;
+    email?: string;
+    contact?: string;
+  };
+  notes?: Record<string, string>;
+  handler: (response: RazorpayPaymentSuccess) => void | Promise<void>;
+  modal?: {
+    ondismiss?: () => void;
+  };
+}
+
+interface RazorpayInstance {
+  open: () => void;
+  on?: (event: "payment.failed", cb: (resp: RazorpayPaymentFailed) => void) => void;
+}
+
+type RazorpayConstructor = new (options: RazorpayCheckoutOptions) => RazorpayInstance;
+
+declare global {
+  interface Window {
+    Razorpay?: RazorpayConstructor;
+  }
+}
+
+function loadRazorpayCheckoutScript(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if (window.Razorpay) return Promise.resolve(true);
+
+  const existing = document.querySelector<HTMLScriptElement>(
+    `script[src="${RAZORPAY_SCRIPT_URL}"]`
+  );
+  if (existing) {
+    return new Promise((resolve) => {
+      existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)), { once: true });
+      existing.addEventListener("error", () => resolve(false), { once: true });
+    });
+  }
+
+  return new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = RAZORPAY_SCRIPT_URL;
+    script.async = true;
+    script.onload = () => resolve(Boolean(window.Razorpay));
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
+}
+
+function rupeesToPaiseFallback(amountInr: string): number {
+  const cleaned = amountInr.trim();
+  const [wholePart, fracPart = ""] = cleaned.split(".");
+  const whole = Number.parseInt(wholePart || "0", 10);
+  const paddedFrac = (fracPart + "00").slice(0, 2);
+  const frac = Number.parseInt(paddedFrac, 10);
+  if (!Number.isFinite(whole) || !Number.isFinite(frac)) return 0;
+  return whole * 100 + frac;
+}
 
 export function CheckoutForm({ product }: { product: PublicPiece }) {
   const nameId = useId();
@@ -26,17 +109,83 @@ export function CheckoutForm({ product }: { product: PublicPiece }) {
   const [nameError, setNameError] = useState<string | null>(null);
   const [contactError, setContactError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [checkoutRes, setCheckoutRes] = useState<PublicCheckoutResponse | null>(null);
+  const [pendingVerify, setPendingVerify] = useState<RazorpayPaymentSuccess | null>(null);
+  const [verifyRes, setVerifyRes] = useState<PublicCheckoutVerifyResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    void loadRazorpayCheckoutScript();
+  }, []);
 
   const title = product.title ?? "Handmade piece";
   const makerName = getPublicMakerName(product);
   const cluster = getPublicCluster(product);
   const photoUrl = getPublicPhotoUrl(product);
 
+  const runVerification = async (payload: RazorpayPaymentSuccess) => {
+    setVerifying(true);
+    setErrorMsg(null);
+    setPendingVerify(payload);
+    try {
+      const verified = await verifyPublicCheckout(payload, createIdempotencyKey());
+      setVerifyRes(verified);
+      setPendingVerify(null);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setErrorMsg(err.isUnavailable ? err.message || "Payments are not set up." : err.message);
+      } else {
+        setErrorMsg("Could not verify test payment.");
+      }
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const openRazorpayModal = async (order: PublicCheckoutResponse, name: string, contact: string) => {
+    const loaded = await loadRazorpayCheckoutScript();
+    const RazorpayCtor = window.Razorpay;
+    if (!loaded || !RazorpayCtor) {
+      setErrorMsg("Could not load Razorpay test checkout. Please check your connection and try again.");
+      return;
+    }
+
+    const amountPaise = order.amount_paise ?? rupeesToPaiseFallback(order.amount_inr);
+    const rzp = new RazorpayCtor({
+      key: order.key_id,
+      amount: amountPaise,
+      currency: order.currency ?? "INR",
+      name: "Hastakshar (Test mode)",
+      description: title,
+      order_id: order.razorpay_order_id,
+      prefill: {
+        name,
+        ...(contact.includes("@") ? { email: contact } : { contact }),
+      },
+      notes: {
+        piece_id: product.id,
+        test_mode: "true",
+      },
+      handler: (paymentSuccess) => {
+        void runVerification(paymentSuccess);
+      },
+      modal: {
+        ondismiss: () => {
+          setSubmitting(false);
+        },
+      },
+    });
+    rzp.on?.("payment.failed", (evt) => {
+      setSubmitting(false);
+      setErrorMsg(evt.error?.description ?? "Test payment did not complete. No charge was made.");
+    });
+    rzp.open();
+  };
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || verifying) return;
 
     const name = buyerName.trim();
     const contact = buyerContact.trim();
@@ -67,9 +216,10 @@ export function CheckoutForm({ product }: { product: PublicPiece }) {
         createIdempotencyKey()
       );
       setCheckoutRes(res);
+      await openRazorpayModal(res, name, contact);
     } catch (err) {
       if (err instanceof ApiError) {
-        setErrorMsg(err.isUnavailable ? "Checkout is not available yet." : err.message);
+        setErrorMsg(err.isUnavailable ? err.message || "Payments are not set up." : err.message);
       } else {
         setErrorMsg("Could not create checkout order.");
       }
@@ -78,7 +228,7 @@ export function CheckoutForm({ product }: { product: PublicPiece }) {
     }
   };
 
-  if (checkoutRes) {
+  if (verifyRes) {
     return (
       <div
         role="status"
@@ -88,13 +238,20 @@ export function CheckoutForm({ product }: { product: PublicPiece }) {
         <div className="flex justify-center">
           <Check size={32} strokeWidth={1.75} className="text-status-haan" aria-hidden="true" />
         </div>
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-neutral-line bg-neutral-surface text-xs font-medium text-neutral-ink">
+          <Lock size={12} strokeWidth={1.75} aria-hidden="true" />
+          <span>Test mode · No real money charged</span>
+        </div>
         <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">
-          Test order created
+          Test payment confirmed
         </h1>
         <p className="text-base text-neutral-body tabular-nums">
-          Order reference <span className="font-mono">{checkoutRes.razorpay_order_id}</span> ·{" "}
-          {formatOptionalRupees(checkoutRes.amount_inr)}. Payment is confirmed only after Razorpay
-          tells our server.
+          Order <span className="font-mono">{verifyRes.order_id}</span> ·{" "}
+          {formatOptionalRupees(verifyRes.amount_inr)} ({verifyRes.status}). The maker will confirm
+          this order before dispatch. Refunds are not implemented in test mode.
+        </p>
+        <p className="text-xs font-mono text-neutral-muted">
+          Ref {verifyRes.razorpay_order_id} · {verifyRes.razorpay_payment_id}
         </p>
         <div className="pt-2">
           <LinkButton href="/shop" variant="secondary" fullWidth>
@@ -107,7 +264,13 @@ export function CheckoutForm({ product }: { product: PublicPiece }) {
 
   return (
     <div className="max-w-[440px] mx-auto px-5 py-8 lg:py-12 space-y-6">
-      <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">Buy this piece</h1>
+      <div className="space-y-2">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-neutral-line bg-neutral-surface text-xs font-medium text-neutral-ink">
+          <Lock size={12} strokeWidth={1.75} aria-hidden="true" />
+          <span>Test mode</span>
+        </span>
+        <h1 className="text-[28px] font-semibold text-neutral-ink leading-tight">Buy this piece</h1>
+      </div>
 
       <div className="flex items-center gap-4">
         <div className="w-16 h-16 rounded bg-neutral-sunken overflow-hidden shrink-0 flex items-center justify-center">
@@ -137,10 +300,40 @@ export function CheckoutForm({ product }: { product: PublicPiece }) {
       {errorMsg ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 p-3.5 rounded border border-status-na/30 bg-status-na-tint text-status-na text-sm font-medium"
+          className="space-y-2 p-3.5 rounded border border-status-na/30 bg-status-na-tint text-status-na text-sm font-medium"
         >
-          <CircleAlert size={18} strokeWidth={1.75} className="shrink-0 mt-0.5" aria-hidden="true" />
-          <span>{errorMsg}</span>
+          <div className="flex items-start gap-2.5">
+            <CircleAlert size={18} strokeWidth={1.75} className="shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{errorMsg}</span>
+          </div>
+          {pendingVerify ? (
+            <Button
+              type="button"
+              variant="secondary"
+              fullWidth
+              disabled={verifying}
+              onClick={() => void runVerification(pendingVerify)}
+            >
+              {verifying ? "Verifying test payment…" : "Retry verification"}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {checkoutRes && !pendingVerify && !verifying ? (
+        <div className="rounded border border-neutral-line bg-neutral-surface p-3.5 text-sm text-neutral-body space-y-2">
+          <p>
+            Test order <span className="font-mono">{checkoutRes.razorpay_order_id}</span> ready for{" "}
+            {formatOptionalRupees(checkoutRes.amount_inr)}.
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            fullWidth
+            onClick={() => void openRazorpayModal(checkoutRes, buyerName.trim(), buyerContact.trim())}
+          >
+            Reopen Razorpay test checkout
+          </Button>
         </div>
       ) : null}
 
@@ -209,12 +402,16 @@ export function CheckoutForm({ product }: { product: PublicPiece }) {
 
         <p className="inline-flex items-center gap-2 text-[13px] text-neutral-muted pt-1">
           <Lock size={14} strokeWidth={1.75} aria-hidden="true" />
-          <span>Razorpay test mode. No real money is charged.</span>
+          <span>Razorpay test mode. No real money is charged. Refunds are not implemented.</span>
         </p>
 
         <div className="space-y-3 pt-1">
-          <Button type="submit" variant="primary" fullWidth disabled={submitting}>
-            {submitting ? "Creating test order…" : "Continue to payment"}
+          <Button type="submit" variant="primary" fullWidth disabled={submitting || verifying}>
+            {verifying
+              ? "Confirming test payment…"
+              : submitting
+                ? "Opening Razorpay test checkout…"
+                : "Continue to test payment"}
           </Button>
 
           <LinkButton

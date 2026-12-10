@@ -157,6 +157,7 @@ class InMemoryDB:
         self.pieces: dict[UUID, dict[str, Any]] = {}
         self.inquiries: dict[UUID, dict[str, Any]] = {}
         self.orders: dict[UUID, dict[str, Any]] = {}
+        self.checkout_orders: dict[UUID, dict[str, Any]] = {}
         self.comparables: list[dict[str, Any]] = []
         self.provenance: list[dict[str, Any]] = []
         self.proposals: dict[UUID, dict[str, Any]] = {}
@@ -264,6 +265,7 @@ class FakeConn:
             copy.deepcopy(self.db.pieces),
             copy.deepcopy(self.db.inquiries),
             copy.deepcopy(self.db.orders),
+            copy.deepcopy(self.db.checkout_orders),
             copy.deepcopy(self.db.comparables),
             copy.deepcopy(self.db.provenance),
             copy.deepcopy(self.db.proposals),
@@ -287,6 +289,7 @@ class FakeConn:
                 self.db.pieces,
                 self.db.inquiries,
                 self.db.orders,
+                self.db.checkout_orders,
                 self.db.comparables,
                 self.db.provenance,
                 self.db.proposals,
@@ -669,12 +672,31 @@ class FakeConn:
             return FakeCursor([row])
 
         if normalized.startswith("INSERT INTO orders"):
-            aid, pid, buyer, amount_inr, channel = args
+            if len(args) == 7:
+                aid, pid, buyer, amount_inr, channel, rzp_ord, rzp_pay = args
+            else:
+                aid, pid, buyer, amount_inr, channel = args
+                rzp_ord, rzp_pay = None, None
             piece = self.db.pieces.get(pid)
             if piece is None or piece["artisan_id"] != aid:
                 raise psycopg.errors.ForeignKeyViolation(
                     "orders_piece_id_artisan_fkey violation"
                 )
+            if rzp_ord is not None:
+                for existing in self.db.orders.values():
+                    if existing.get("razorpay_order_id") == rzp_ord:
+                        raise psycopg.errors.UniqueViolation("idx_orders_razorpay_order_id")
+                    if (
+                        existing["piece_id"] == pid
+                        and existing.get("razorpay_order_id") is not None
+                    ):
+                        raise psycopg.errors.UniqueViolation(
+                            "idx_orders_one_paid_checkout_per_piece"
+                        )
+            if rzp_pay is not None:
+                for existing in self.db.orders.values():
+                    if existing.get("razorpay_payment_id") == rzp_pay:
+                        raise psycopg.errors.UniqueViolation("idx_orders_razorpay_payment_id")
             now = datetime.now(UTC)
             row = {
                 "id": uuid4(),
@@ -683,11 +705,114 @@ class FakeConn:
                 "buyer": buyer,
                 "amount_inr": Decimal(str(amount_inr)),
                 "channel": channel,
+                "razorpay_order_id": rzp_ord,
+                "razorpay_payment_id": rzp_pay,
                 "status": "PENDING",
                 "created_at": now,
                 "updated_at": now,
             }
             self.db.orders[row["id"]] = row
+            return FakeCursor([row])
+
+        if (
+            "FROM orders WHERE artisan_id = %s AND piece_id = %s AND razorpay_order_id IS NOT NULL"
+            in normalized
+        ):
+            aid, pid = args
+            match = next(
+                (
+                    o
+                    for o in self.db.orders.values()
+                    if o["artisan_id"] == aid
+                    and o["piece_id"] == pid
+                    and o.get("razorpay_order_id") is not None
+                ),
+                None,
+            )
+            return FakeCursor([{"id": match["id"]}] if match is not None else [])
+
+        if normalized.startswith("INSERT INTO checkout_orders"):
+            aid, pid, rzp_ord, buyer_name, buyer_contact, amount_inr, amount_paise, currency = args
+            piece = self.db.pieces.get(pid)
+            if piece is None or piece["artisan_id"] != aid:
+                raise psycopg.errors.ForeignKeyViolation(
+                    "checkout_orders_piece_id_artisan_fkey violation"
+                )
+            for existing in self.db.checkout_orders.values():
+                if existing["razorpay_order_id"] == rzp_ord:
+                    raise psycopg.errors.UniqueViolation("checkout_orders_razorpay_order_id_key")
+            now = datetime.now(UTC)
+            row = {
+                "id": uuid4(),
+                "artisan_id": aid,
+                "piece_id": pid,
+                "razorpay_order_id": rzp_ord,
+                "razorpay_payment_id": None,
+                "buyer_name": buyer_name,
+                "buyer_contact": buyer_contact,
+                "amount_inr": Decimal(str(amount_inr)),
+                "amount_paise": int(amount_paise),
+                "currency": currency,
+                "status": "CREATED",
+                "order_id": None,
+                "paid_at": None,
+                "created_at": now,
+                "updated_at": now,
+            }
+            self.db.checkout_orders[row["id"]] = row
+            return FakeCursor([row])
+
+        if (
+            "FROM checkout_orders WHERE artisan_id = %s AND piece_id = %s AND status = 'PAID'"
+            in normalized
+        ):
+            aid, pid = args
+            match = next(
+                (
+                    c
+                    for c in self.db.checkout_orders.values()
+                    if c["artisan_id"] == aid and c["piece_id"] == pid and c["status"] == "PAID"
+                ),
+                None,
+            )
+            return FakeCursor([{"id": match["id"]}] if match is not None else [])
+
+        if "FROM checkout_orders WHERE razorpay_order_id = %s" in normalized:
+            (rzp_ord,) = args
+            match = next(
+                (
+                    c
+                    for c in self.db.checkout_orders.values()
+                    if c["razorpay_order_id"] == rzp_ord
+                ),
+                None,
+            )
+            return FakeCursor([match] if match is not None else [])
+
+        if normalized.startswith("UPDATE checkout_orders SET status = 'PAID'"):
+            rzp_pay, order_id, cid, aid = args
+            row = self.db.checkout_orders.get(cid)
+            if row is None or row["artisan_id"] != aid or row["status"] != "CREATED":
+                return FakeCursor([])
+            for existing in self.db.checkout_orders.values():
+                if existing["id"] != cid and existing.get("razorpay_payment_id") == rzp_pay:
+                    raise psycopg.errors.UniqueViolation(
+                        "checkout_orders_razorpay_payment_id_key"
+                    )
+                if (
+                    existing["id"] != cid
+                    and existing["piece_id"] == row["piece_id"]
+                    and existing["status"] == "PAID"
+                ):
+                    raise psycopg.errors.UniqueViolation(
+                        "idx_checkout_orders_one_paid_per_piece"
+                    )
+            now = datetime.now(UTC)
+            row["status"] = "PAID"
+            row["razorpay_payment_id"] = rzp_pay
+            row["order_id"] = order_id
+            row["paid_at"] = now
+            row["updated_at"] = now
             return FakeCursor([row])
 
         if "FROM orders WHERE id = %s AND artisan_id = %s" in normalized:

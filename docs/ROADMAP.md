@@ -15,7 +15,7 @@ Set by the owner on 2026-12-10: real artisans using a deployed build for real pi
 | 6 | The same, deployed, on real phones, Hindi and Marathi checked by speakers | Needs hosting (**H**) |
 | 7 | 2 to 5 artisans use it for real pieces, with records of what happened | Needs pilot artisans and a real OTP provider (**H**, **K**) |
 
-Known gaps from the 2026-12-10 walkthrough: orders and inquiries routes answer 501; public inquiry and checkout routes are missing; most admin console routes are missing; without AI keys the Talk screen says it did not understand instead of saying the AI is not connected.
+The orders, inquiries, admin, checkout and SMS code routes are built, and the web app is installable. None of it has run against live Gemini, Razorpay, Twilio, MSG91 or R2, and installing has not been tried on a phone. Known gaps: no refunds, which live payments would need; a spoken number in words ("char din") is not understood during profile setup.
 
 ## Ground rules
 
@@ -79,8 +79,8 @@ The five agents are written and pass their tests with test doubles. None has run
 ## M4 · Commerce
 
 - [ ] Storefront reads published pieces only; product page, story page with live signature verification
-- [ ] Checkout in Razorpay **test mode**, webhook with signature check in FastAPI, order created PENDING
-- [ ] Orders move forward only (Accept, Dispatch, Deliver) behind an approved `order_accept` proposal
+- [~] Checkout in Razorpay **test mode**, webhook with signature check in FastAPI, order created PENDING (tested against Postgres with a stand-in for Razorpay; needs test keys)
+- [x] Orders move forward only (Accept, Dispatch, Deliver) behind an approved `order_accept` proposal
 - [ ] **Saudā**: bulk inquiry form, capacity audit, counter-offer proposal, approval, send
 - [ ] ONDC mock BPP (`search/select/init/confirm`) labelled sandbox
 - Exit: D-11 step 3 works.

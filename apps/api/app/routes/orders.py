@@ -8,9 +8,12 @@ from fastapi import APIRouter, Header, Query, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
+from app.agents.base import ProposalView
+from app.agents.order_accept import create_order_accept_proposal
 from app.db.repos import approvals, orders, pieces, proposals
 from app.deps import (
     ArtisanDep,
+    ClockDep,
     ConnDep,
     ConnFactoryDep,
     RedisDep,
@@ -242,3 +245,46 @@ async def advance_order(
             {"body_hash": req_hash, "response": response.model_dump(mode="json")},
         )
     return response
+
+
+@router.post("/{order_id}/request-acceptance", response_model=ProposalView)
+def request_order_acceptance(
+    order_id: UUID,
+    artisan: ArtisanDep,
+    conn_factory: ConnFactoryDep,
+    clock: ClockDep,
+) -> ProposalView:
+    """Create or return the pending order_accept proposal for an artisan's PENDING order."""
+    with conn_factory() as conn:
+        with tx_context(conn):
+            order = orders.get(conn, artisan.id, order_id)
+            if order is None:
+                raise api_error(status.HTTP_404_NOT_FOUND, "not_found", "Order not found")
+            if str(order["status"]) != "PENDING":
+                raise api_error(
+                    status.HTTP_409_CONFLICT,
+                    "conflict",
+                    f"Order is already {order['status']}",
+                )
+
+            piece_id = UUID(str(order["piece_id"]))
+            piece = pieces.get(conn, artisan.id, piece_id)
+            piece_title = piece.get("title") if piece is not None else None
+
+            prop_row, conflict_other = create_order_accept_proposal(
+                conn,
+                artisan.id,
+                order_id=order_id,
+                piece_id=piece_id,
+                amount_inr=order["amount_inr"],
+                piece_title=piece_title,
+                locale=artisan.locale,
+                clock=clock,
+            )
+            if conflict_other or prop_row is None:
+                raise api_error(
+                    status.HTTP_409_CONFLICT,
+                    "proposal_pending",
+                    "Another pending proposal already exists; decide it first",
+                )
+            return ProposalView.from_row(prop_row)

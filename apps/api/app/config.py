@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     trusted_proxies: Annotated[list[str], NoDecode] = Field(default_factory=list)
     admin_phones: Annotated[set[str], NoDecode] = Field(default_factory=set)
     session_ttl_seconds: int = 86400
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""
     next_public_api_url: str = "http://localhost:8000"
     web_origin: str = "http://localhost:3000"
 
@@ -98,6 +101,9 @@ def validate_settings(cfg: Settings) -> None:
     """Validate security-critical settings at application startup."""
     if "*" in web_origins(cfg):
         raise ValueError("WEB_ORIGIN must list exact origins, not *")
+    rzp_key = cfg.razorpay_key_id.strip()
+    if rzp_key and not rzp_key.startswith("rzp_test_"):
+        raise ValueError("RAZORPAY_KEY_ID must start with rzp_test_ (test mode only)")
     if cfg.app_env == "production":
         if cfg.demo_mode:
             raise ValueError("DEMO_MODE cannot be enabled when APP_ENV=production")

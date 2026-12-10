@@ -1,6 +1,7 @@
 from app.routes.admin import health_router
 from app.routes.admin import router as admin_router
 from app.routes.auth import router as auth_router
+from app.routes.checkout import router as checkout_router
 from app.routes.inquiries import public_router as public_inquiries_router
 from app.routes.inquiries import router as inquiries_router
 from app.routes.market import router as market_router
@@ -19,6 +20,7 @@ ALL_ROUTERS = (
     market_router,
     inquiries_router,
     public_inquiries_router,
+    checkout_router,
     orders_router,
     story_router,
     webhooks_router,

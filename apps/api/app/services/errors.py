@@ -23,3 +23,11 @@ class StorageError(ServiceError):
 
 class OTPUnavailable(ServiceError):
     """Raised when the OTP provider cannot operate or is forbidden."""
+
+
+class PaymentUnavailable(ServiceError):
+    """Raised when the payment gateway is unconfigured or unavailable."""
+
+
+class PaymentConfigError(ServiceError):
+    """Raised when payment configuration violates test-mode-only guardrails."""
