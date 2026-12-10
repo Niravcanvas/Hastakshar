@@ -15,7 +15,7 @@ from app.agents.prompts.mol import (
     MOL_REPLY_USER_TEMPLATE,
 )
 from app.agents.registry import AgentRegistry
-from app.agents.spoken import states_amounts
+from app.agents.spoken import parse_spoken_numbers, states_amounts
 from app.db.repos import approvals, artisans, comparables, pieces, proposals
 from app.domain import pricing
 from app.domain.approval import Approval as DomainApproval
@@ -399,6 +399,12 @@ class MolAgent:
 
         cleaned_utterance = utterance.strip()
         if cleaned_utterance:
+            spoken_nums = parse_spoken_numbers(cleaned_utterance)
+            utterance_for_llm = (
+                f"{cleaned_utterance} [parsed_spoken_numbers: {spoken_nums}]"
+                if spoken_nums
+                else cleaned_utterance
+            )
             known_cost_str = {k: _format_decimal(v) for k, v in cost_values.items()}
             known_wage_str = _format_decimal(wage_rate) if wage_rate is not None else "missing"
             try:
@@ -409,7 +415,7 @@ class MolAgent:
                         known_cost_inputs=known_cost_str,
                         known_wage_rate=known_wage_str,
                         expected_field=expected_field,
-                        utterance=cleaned_utterance,
+                        utterance=utterance_for_llm,
                     ),
                     schema=ExtractedPricing,
                     temperature=0.0,

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.agents.spoken import states_amounts
+from app.agents.spoken import parse_spoken_numbers, states_amounts
 
 
 @pytest.mark.parametrize(
@@ -24,3 +24,19 @@ def test_matching_amounts_pass_in_any_script(text: str) -> None:
 )
 def test_wrong_missing_extra_or_spelled_amounts_fail(text: str) -> None:
     assert not states_amounts(text, ["1813", "1450"])
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("char din lage", [4]),
+        ("teen hazar do sau", [3200]),
+        ("do sau pachaas rupaye", [250]),
+        ("एक हज़ार दो सौ", [1200]),
+        ("five hundred and twenty", [520]),
+        ("materials paanch sau aur bees ghante", [500, 20]),
+        ("no numbers here", []),
+    ],
+)
+def test_parse_spoken_numbers(text: str, expected: list[int]) -> None:
+    assert parse_spoken_numbers(text) == expected
