@@ -39,4 +39,5 @@ make verify
 
 ## Documentation
 
+- [Contributing](docs/CONTRIBUTING.md): invariants and how to verify a change
 - [docs/](docs/) — [Context](docs/CONTEXT.md), [Architecture](docs/ARCHITECTURE.md), [Decisions](docs/DECISIONS.md), [Brand](docs/BRAND.md), [Survey](docs/SURVEY.md)

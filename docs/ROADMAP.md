@@ -21,7 +21,7 @@ Known gaps from the 2026-12-10 walkthrough: orders and inquiries routes answer 5
 
 1. **No dummy data in product paths.** Pages and routes read from the API and the database. When there is nothing yet, they show an honest empty state ("No pieces yet. Press the mic and tell me about one."). Test doubles live only in `tests/`. Fixtures for local development live only in `apps/api/scripts/dev_fixtures.py`, run by `make seed-dev`, refuse to run unless `APP_ENV=development`, and mark every row `is_fixture = true`. The admin console can hide fixtures.
 2. **Real or labelled.** A mock is allowed only when the real thing is not obtainable, and then it is labelled in the UI, the API response (`"mock": true`) and the docs (ONDC sandbox, test-mode payments, `DEMO_MODE` OTP).
-3. **The project invariants beat any deadline.** Truth-Lock, approval gate, scoped data, numbers from code, never below the floor.
+3. **The invariants in `CONTRIBUTING.md` beat any deadline.** Truth-Lock, approval gate, scoped data, numbers from code, never below the floor.
 4. **Contracts first.** HTTP shapes are in `docs/API.md`; agent and service interfaces in `docs/AGENTS_SPEC.md`. Change the contract and its consumers in the same change.
 5. **Done means verified.** `make verify` passes, guardrail tests only get stronger, and the demo step it serves works end to end.
 
@@ -115,7 +115,7 @@ Wave 3 (M4–M5): commerce, channels, admin.
 
 ## How to pick up work
 
-1. Read `the project rules`, this file, then the contract the work touches.
+1. Read `CONTRIBUTING.md`, this file, then the contract the work touches.
 2. Take the first unchecked item whose dependencies are done. Say so in the PR or in this file.
 3. Write or update tests first for anything under `domain/`, `db/repos/` or the approval path.
 4. Run `make verify` (and `make test-db` once it exists). Quote real pass counts.

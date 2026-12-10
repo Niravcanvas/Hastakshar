@@ -4,7 +4,7 @@ Contract implemented:
 - docs/AGENTS_SPEC.md §3 (Bazaar prepares listings and proposes publish)
 - docs/AGENTS_SPEC.md §4 (locale-aware, never assume Hindi, <= 3 short sentences,
   read-aloud friendly, numbers spoken clearly, never promise anything outside the proposal)
-- the project rules Invariants 1, 2, 5 (Truth-Lock: only evidenced claims; no unapproved price)
+- docs/CONTRIBUTING.md Invariants 1, 2, 5 (Truth-Lock: only evidenced claims; no unapproved price)
 """
 
 from __future__ import annotations
