@@ -44,8 +44,8 @@ class TwilioOTP:
         auth_header = base64.b64encode(credentials).decode("ascii")
         url = TWILIO_MESSAGES_URL_TEMPLATE.format(account_sid=self._account_sid)
         body_text = (
-            f"Your Hastakshar verification code is {clean_code}. "
-            "It expires in 10 minutes."
+            f"Hastakshar Login OTP: {clean_code}\n"
+            "Valid for 10 minutes. Do not share this code with anyone."
         )
         await post_with_retries(
             url=url,
