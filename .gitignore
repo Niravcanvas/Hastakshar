@@ -15,3 +15,6 @@ mess/
 # Local signing keys
 keys/
 *.pem
+
+# Local agent skills
+skills/

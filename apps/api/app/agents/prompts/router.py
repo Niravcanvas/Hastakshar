@@ -15,12 +15,14 @@ ROUTER_SYSTEM_PROMPT = (
 Valid intents:
 - "onboard": setting language, name, village, craft, looms, or wage profile when not yet onboarded.
 - "photos": taking, checking, retaking, or describing product photos and visual attributes.
-- "story": telling or editing the maker's craft story, technique, or background.
+- "story": telling or editing the maker's craft story, technique, background, or
+  introducing a handmade item they made (e.g. "I have a handmade book").
 - "price": discussing material costs, labor hours, wages, cost floor, market band, or selling price.
 - "listing": preparing, reviewing, or publishing the product listing or catalog entry.
 - "inquiry_status": checking buyer inquiries, bulk requests, or order status.
-- "smalltalk": greeting, thanks, or casual conversation not asking to perform a step.
-- "unknown": unclear, unrelated, or ambiguous request.
+- "smalltalk": greeting (hi, hello, namaste), short acknowledgements (yes, ok,
+  thanks), or casual conversation not asking to perform a step.
+- "unknown": completely unclear or unrelated request.
 
 Reply ONLY with valid JSON matching {"intent": "<one_of_the_valid_intents>"}.
 Do not assume any language; interpret the utterance in the artisan's locale."""

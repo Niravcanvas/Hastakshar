@@ -1,4 +1,6 @@
 export const SESSION_STORAGE_KEY = "hastakshar.session";
+export const SESSION_COOKIE_NAME = "hastakshar_session";
+const DEFAULT_COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 interface StoredSession {
   token: string;
@@ -25,11 +27,9 @@ function isExpired(expiresAt?: string): boolean {
   return ms <= Date.now();
 }
 
-function readFromStorage(): StoredSession | null {
-  if (typeof window === "undefined") return null;
+function parseStoredRecord(raw: string | null): StoredSession | null {
+  if (!raw) return null;
   try {
-    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed === "object" && parsed !== null) {
       const record = parsed as Record<string, unknown>;
@@ -38,17 +38,90 @@ function readFromStorage(): StoredSession | null {
           token: record.token,
           expiresAt: typeof record.expiresAt === "string" ? record.expiresAt : undefined,
         };
-        if (isExpired(candidate.expiresAt)) {
-          window.localStorage.removeItem(SESSION_STORAGE_KEY);
-          return null;
+        if (!isExpired(candidate.expiresAt)) {
+          return candidate;
         }
-        return candidate;
       }
     }
     return null;
   } catch {
     return null;
   }
+}
+
+function writeCookie(session: StoredSession): void {
+  if (typeof document === "undefined") return;
+  try {
+    let maxAge = DEFAULT_COOKIE_MAX_AGE_SECONDS;
+    if (session.expiresAt) {
+      const remaining = Math.floor((Date.parse(session.expiresAt) - Date.now()) / 1000);
+      if (Number.isFinite(remaining) && remaining > 0) {
+        maxAge = remaining;
+      }
+    }
+    const secure =
+      typeof window !== "undefined" && window.location?.protocol === "https:" ? "; Secure" : "";
+    const value = encodeURIComponent(JSON.stringify(session));
+    document.cookie = `${SESSION_COOKIE_NAME}=${value}; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
+  } catch {
+    // Ignore cookie write failures.
+  }
+}
+
+function readFromCookie(): StoredSession | null {
+  if (typeof document === "undefined") return null;
+  try {
+    const cookies = document.cookie ? document.cookie.split(";") : [];
+    const prefix = `${SESSION_COOKIE_NAME}=`;
+    for (const part of cookies) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith(prefix)) {
+        const decoded = decodeURIComponent(trimmed.slice(prefix.length));
+        const parsed = parseStoredRecord(decoded);
+        if (parsed) return parsed;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function clearCookie(): void {
+  if (typeof document === "undefined") return;
+  try {
+    const secure =
+      typeof window !== "undefined" && window.location?.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+  } catch {
+    // Ignore cookie clear failures.
+  }
+}
+
+function readFromStorage(): StoredSession | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    const fromLs = parseStoredRecord(raw);
+    if (fromLs) {
+      return fromLs;
+    }
+    if (raw) {
+      window.localStorage.removeItem(SESSION_STORAGE_KEY);
+    }
+  } catch {
+    // Fall through to cookie lookup.
+  }
+  const fromCookie = readFromCookie();
+  if (fromCookie) {
+    try {
+      window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(fromCookie));
+    } catch {
+      // Ignore storage quota / privacy mode failures.
+    }
+    return fromCookie;
+  }
+  return null;
 }
 
 export function getSessionToken(): string | null {
@@ -77,6 +150,7 @@ export function setSessionToken(token: string, expiresAt?: string): void {
     } catch {
       // Ignore storage quota / privacy mode failures; in-memory token remains active.
     }
+    writeCookie(memorySession);
   }
   notifyListeners();
 }
@@ -89,6 +163,7 @@ export function clearSession(): void {
     } catch {
       // Ignore storage failures.
     }
+    clearCookie();
   }
   notifyListeners();
 }

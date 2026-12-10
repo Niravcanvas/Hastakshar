@@ -36,7 +36,7 @@ import {
   type TurnNeeds,
   type TurnResponse,
 } from "@/lib/api";
-import { formatNewOrderNotice, toHtmlLang, type SupportedLocale } from "@/lib/i18n";
+import { formatNewOrderNotice, getStoredLocale, toHtmlLang, type SupportedLocale } from "@/lib/i18n";
 import { playReplyAudio } from "@/lib/media/playback";
 import {
   isMediaRecorderSupported,
@@ -89,7 +89,7 @@ export function TalkScreen() {
   } = useArtisanSession();
 
   const [languageStepActive, setLanguageStepActive] = useState(false);
-  const [onboardingLangPicked, setOnboardingLangPicked] = useState(false);
+  const [onboardingLangPicked, setOnboardingLangPicked] = useState(() => getStoredLocale() !== null);
 
   const [phase, setPhase] = useState<RecorderPhase>("idle");
   const [elapsedSeconds, setElapsedSeconds] = useState(0);

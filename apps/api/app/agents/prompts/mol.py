@@ -15,7 +15,7 @@ MOL_EXTRACT_SYSTEM_PROMPT = (
 Extract ONLY values that the artisan explicitly stated in the current message:
 - "materials_inr": raw material cost in rupees (string or null).
 - "finishing_inr": dyeing, polishing, or finishing cost in rupees (string or null).
-- "loom_hours": weaving or crafting time in hours (string or null).
+- "loom_hours": crafting or weaving time in hours (string or null).
 - "overhead_inr": overhead, transport, electricity, or packaging cost in rupees (string or null).
 - "wage_rate_inr_hr": artisan's hourly wage rate in rupees per hour (string or null).
 - "desired_price_inr": a specific selling price the artisan asks for in rupees (string or null).

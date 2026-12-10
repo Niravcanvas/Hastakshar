@@ -168,7 +168,7 @@ async def test_collects_cost_inputs_one_by_one_and_never_defaults_missing_to_zer
     )
     assert res3.proposal is None
     assert res3.piece_updates == {"cost_inputs": {"materials_inr": "600", "finishing_inr": "150"}}
-    assert "loom hours" in res3.reply_en.lower()
+    assert "crafting hours" in res3.reply_en.lower()
     pieces.update_fields(conn, artisan["id"], piece["id"], **res3.piece_updates)
 
     # Turn 4: loom_hours = "14" -> asks only for overhead_inr.

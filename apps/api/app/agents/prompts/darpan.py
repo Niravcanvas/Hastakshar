@@ -14,7 +14,7 @@ DARPAN_EXTRACT_SYSTEM_PROMPT = (
 Rules:
 - Extract ONLY attributes explicitly stated by the artisan in this utterance (such as
   category, craft, material, fabric, weave, technique, motif, color, dye, size,
-  dimensions, loom_type, weight, finish).
+  dimensions, technique, weight, finish).
 - Normalize each attribute name to concise English lowercase snake_case, and keep the
   value concise while preserving craft terms (jamdani, ikat, zari, kargah, patola,
   kantha, paithani).

@@ -18,7 +18,7 @@ import {
   toHtmlLang,
   type SupportedLocale,
 } from "@/lib/i18n";
-import { setSessionToken } from "@/lib/session";
+import { hasSession, setSessionToken } from "@/lib/session";
 
 function normalizeIndianPhone(raw: string): string | null {
   const cleaned = raw.replace(/[\s\-()]/g, "");
@@ -63,6 +63,13 @@ export function SignInScreen() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const localeParam = searchParams.get("locale");
+  const nextPath = sanitizeNextPath(searchParams.get("next"));
+
+  useEffect(() => {
+    if (hasSession()) {
+      router.replace(nextPath ?? "/talk");
+    }
+  }, [nextPath, router]);
   const explicitNext = sanitizeNextPath(searchParams.get("next"));
 
   const isClient = useSyncExternalStore(
@@ -100,7 +107,7 @@ export function SignInScreen() {
   const otpInputRef = useRef<HTMLInputElement>(null);
   const webOtpAbortRef = useRef<AbortController | null>(null);
 
-  const [phoneInput, setPhoneInput] = useState("");
+  const [phoneInput, setPhoneInput] = useState("+91 ");
   const [otpInput, setOtpInput] = useState("");
   const [challenge, setChallenge] = useState<OtpChallenge | null>(null);
   const [submitting, setSubmitting] = useState(false);
