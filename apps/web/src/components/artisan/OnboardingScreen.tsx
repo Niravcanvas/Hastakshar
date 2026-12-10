@@ -26,9 +26,36 @@ import {
 } from "@/lib/media/recorder";
 import { cn } from "@/lib/utils";
 
-type StepKey = "name" | "village" | "craft" | "looms" | "capacity";
+type StepKey = "name" | "village" | "craft" | "looms" | "days" | "wage";
 
-const STEPS: readonly StepKey[] = ["name", "village", "craft", "looms", "capacity"];
+const STEPS: readonly StepKey[] = ["name", "village", "craft", "looms", "days", "wage"];
+
+// Devanagari, Bengali, Gujarati, Tamil and Telugu zeroes; each block is ten digits long.
+const INDIC_ZEROES = [0x0966, 0x09e6, 0x0ae6, 0x0be6, 0x0c66];
+
+function toAsciiNumber(raw: string): string {
+  return raw
+    .replace(/\p{Nd}/gu, (digit) => {
+      const code = digit.codePointAt(0) ?? 0;
+      const zero = INDIC_ZEROES.find((base) => code >= base && code <= base + 9);
+      return zero === undefined ? digit : String(code - zero);
+    })
+    .replace(/(\d),(?=\d)/g, "$1");
+}
+
+function extractPositiveInt(raw: string): number | null {
+  const match = toAsciiNumber(raw).match(/\d+/);
+  if (!match) return null;
+  const parsed = Number.parseInt(match[0], 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function extractDecimalWage(raw: string): string | null {
+  const match = toAsciiNumber(raw).match(/\d+(?:\.\d+)?/);
+  if (!match) return null;
+  const num = Number(match[0]);
+  return Number.isFinite(num) && num >= 0 ? match[0] : null;
+}
 
 function initialStepValue(artisan: Artisan | null, step: StepKey): string {
   if (!artisan) return "";
@@ -41,10 +68,15 @@ function initialStepValue(artisan: Artisan | null, step: StepKey): string {
       return artisan.craft ?? "";
     case "looms":
       return artisan.looms !== null && artisan.looms !== undefined ? String(artisan.looms) : "";
-    case "capacity":
-      return artisan.days_per_piece_default !== null &&
+    case "days":
+      return artisan.onboarded &&
+        artisan.days_per_piece_default !== null &&
         artisan.days_per_piece_default !== undefined
         ? String(artisan.days_per_piece_default)
+        : "";
+    case "wage":
+      return artisan.onboarded && artisan.wage_rate_inr_hr
+        ? String(artisan.wage_rate_inr_hr)
         : "";
   }
 }
@@ -59,8 +91,10 @@ function getQuestionLabel(step: StepKey, strings: ChromeStrings): string {
       return strings.onboardingQ3;
     case "looms":
       return strings.onboardingQ4;
-    case "capacity":
+    case "days":
       return strings.onboardingQ5;
+    case "wage":
+      return strings.onboardingQ6;
   }
 }
 
@@ -78,12 +112,8 @@ function OnboardingStepForm({
   onAdvance: (updated?: Artisan) => void;
 }) {
   const inputId = useId();
-  const wageInputId = useId();
 
   const [answerText, setAnswerText] = useState(() => initialStepValue(artisan, currentStep));
-  const [wageText, setWageText] = useState(() =>
-    artisan?.wage_rate_inr_hr ? String(artisan.wage_rate_inr_hr) : ""
-  );
   const [recording, setRecording] = useState(false);
   const [sendingAudio, setSendingAudio] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -224,21 +254,26 @@ function OnboardingStepForm({
     } else if (currentStep === "craft" && trimmed) {
       patch.craft = trimmed;
     } else if (currentStep === "looms" && trimmed) {
-      const parsed = Number.parseInt(trimmed.replace(/[^\d]/g, ""), 10);
-      if (!Number.isNaN(parsed) && parsed > 0) {
-        patch.looms = parsed;
+      const parsed = extractPositiveInt(trimmed);
+      if (parsed === null) {
+        setErrorMsg(strings.numberNeeded);
+        return;
       }
-    } else if (currentStep === "capacity") {
-      if (trimmed) {
-        const days = Number.parseInt(trimmed.replace(/[^\d]/g, ""), 10);
-        if (!Number.isNaN(days) && days > 0) {
-          patch.days_per_piece_default = days;
-        }
+      patch.looms = parsed;
+    } else if (currentStep === "days" && trimmed) {
+      const days = extractPositiveInt(trimmed);
+      if (days === null) {
+        setErrorMsg(strings.numberNeeded);
+        return;
       }
-      const wageTrimmed = wageText.trim();
-      if (wageTrimmed) {
-        patch.wage_rate_inr_hr = wageTrimmed;
+      patch.days_per_piece_default = days;
+    } else if (currentStep === "wage" && trimmed) {
+      const wage = extractDecimalWage(trimmed);
+      if (wage === null) {
+        setErrorMsg(strings.numberNeeded);
+        return;
       }
+      patch.wage_rate_inr_hr = wage;
     }
 
     setSaving(true);
@@ -289,29 +324,18 @@ function OnboardingStepForm({
           <input
             id={inputId}
             type="text"
-            inputMode={currentStep === "looms" || currentStep === "capacity" ? "numeric" : "text"}
+            inputMode={
+              currentStep === "looms" || currentStep === "days"
+                ? "numeric"
+                : currentStep === "wage"
+                  ? "decimal"
+                  : "text"
+            }
             value={answerText}
             onChange={(e) => setAnswerText(e.target.value)}
             placeholder={strings.typePlaceholder}
             className="w-full min-h-[48px] px-3 py-2 rounded border border-neutral-line-strong bg-neutral-canvas text-lg text-neutral-ink placeholder:text-neutral-muted"
           />
-
-          {currentStep === "capacity" ? (
-            <div className="space-y-1.5 pt-1">
-              <label htmlFor={wageInputId} className="block text-[13px] font-medium text-neutral-muted">
-                {strings.hourlyWageLabel}
-              </label>
-              <input
-                id={wageInputId}
-                type="text"
-                inputMode="decimal"
-                value={wageText}
-                onChange={(e) => setWageText(e.target.value)}
-                placeholder="75"
-                className="w-full min-h-[48px] px-3 py-2 rounded border border-neutral-line-strong bg-neutral-canvas text-lg text-neutral-ink placeholder:text-neutral-muted"
-              />
-            </div>
-          ) : null}
         </div>
 
         {errorMsg ? (

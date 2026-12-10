@@ -83,7 +83,13 @@ def test_service_packages_export_exact_spec_symbols() -> None:
         "key_for",
         "StorageError",
     }
-    assert set(otp.__all__) == {"OTPProvider", "DemoModeOTP", "OTPUnavailable"}
+    assert set(otp.__all__) == {
+        "OTPProvider",
+        "DemoModeOTP",
+        "TwilioOTP",
+        "MSG91OTP",
+        "OTPUnavailable",
+    }
 
     for err_cls in (
         llm.LLMUnavailable,

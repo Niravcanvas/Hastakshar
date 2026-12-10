@@ -253,3 +253,36 @@ def test_i5_otp_verify_401_commits_increment_attempts_in_own_tx(
     assert api_harness.db.otp_challenges[cid]["attempts"] == 1
     assert api_harness.conn.committed_tx_count > tx_before
     assert api_harness.conn.rolled_back_tx_count == 0
+
+
+
+def test_me_patch_days_and_wage_never_reverts_to_default(api_harness: ApiHarness) -> None:
+    artisan, token = seed_artisan_with_session(
+        api_harness.db,
+        phone="+919855555555",
+        name_en="Meera",
+        craft="Jamdani",
+    )
+    artisan["wage_rate_inr_hr"] = "75"
+    artisan["days_per_piece_default"] = 5
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Patching days_per_piece_default and wage_rate_inr_hr stores exact values.
+    resp1 = api_harness.client.patch(
+        "/api/v1/me",
+        headers=headers,
+        json={"days_per_piece_default": 4, "wage_rate_inr_hr": "120"},
+    )
+    assert resp1.status_code == 200
+    assert resp1.json()["days_per_piece_default"] == 4
+    assert resp1.json()["wage_rate_inr_hr"] == "120"
+
+    # Patching days_per_piece_default alone does not reset wage_rate_inr_hr to 75.
+    resp2 = api_harness.client.patch(
+        "/api/v1/me",
+        headers=headers,
+        json={"days_per_piece_default": 6},
+    )
+    assert resp2.status_code == 200
+    assert resp2.json()["days_per_piece_default"] == 6
+    assert resp2.json()["wage_rate_inr_hr"] == "120"

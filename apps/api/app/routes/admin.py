@@ -1613,7 +1613,9 @@ async def readyz(request: Request) -> JSONResponse:
         except Exception:
             checks["storage"] = "error"
 
-    if all(status_val == "ok" for status_val in checks.values()):
+    checks["gemini"] = "configured" if settings.gemini_api_key.strip() else "not_configured"
+
+    if all(checks[key] == "ok" for key in ("db", "redis", "storage")):
         return JSONResponse(
             status_code=status.HTTP_200_OK,
             content={"status": "ok", "checks": checks},

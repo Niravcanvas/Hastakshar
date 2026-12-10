@@ -380,8 +380,19 @@ def test_readyz_and_error_envelope(api_harness: ApiHarness) -> None:
     assert ok.status_code == 200
     assert ok.json() == {
         "status": "ok",
-        "checks": {"db": "ok", "redis": "ok", "storage": "ok"},
+        "checks": {
+            "db": "ok",
+            "redis": "ok",
+            "storage": "ok",
+            "gemini": "not_configured",
+        },
     }
+
+    api_harness.settings.gemini_api_key = "test-gemini-key"
+    ok_with_gemini = api_harness.client.get("/readyz")
+    assert ok_with_gemini.status_code == 200
+    assert ok_with_gemini.json()["checks"]["gemini"] == "configured"
+    api_harness.settings.gemini_api_key = ""
 
     api_harness.redis.ping_ok = False
     degraded = api_harness.client.get("/readyz")

@@ -29,6 +29,8 @@ class FakeSettings:
     stt_min_confidence: float = 0.5
     redis_url: str = "redis://localhost:6379/0"
     provenance_key_path: str = ""
+    gemini_api_key: str = ""
+    trusted_proxies: tuple[str, ...] = ()
 
 
 @dataclass

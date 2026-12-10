@@ -22,6 +22,7 @@ from app.deps import (
     format_timestamp,
     paginate_rows,
     read_idempotent_json,
+    resolve_client_ip,
     tx_context,
     write_idempotent_json,
 )
@@ -214,7 +215,7 @@ async def create_public_inquiry(
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> PublicInquiryCreateResponse | JSONResponse:
     """Create a bulk inquiry for a published piece, rate-limited by client IP."""
-    client_ip = request.client.host if request.client and request.client.host else "unknown"
+    client_ip = resolve_client_ip(request, settings.trusted_proxies)
     await check_rate_limit(
         redis,
         f"rl:public:inquiry:{client_ip}",

@@ -37,10 +37,37 @@ class Settings(BaseSettings):
     provenance_key_path: str = ""
     demo_mode: bool = False
     demo_otp: str = ""
+    otp_provider: str = ""
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    twilio_from_number: str = ""
+    msg91_auth_key: str = ""
+    msg91_template_id: str = ""
+    msg91_sender_id: str = ""
+    trusted_proxies: Annotated[list[str], NoDecode] = Field(default_factory=list)
     admin_phones: Annotated[set[str], NoDecode] = Field(default_factory=set)
     session_ttl_seconds: int = 86400
     next_public_api_url: str = "http://localhost:8000"
     web_origin: str = "http://localhost:3000"
+
+    @field_validator("trusted_proxies", mode="before")
+    @classmethod
+    def _parse_trusted_proxies(cls, value: object) -> list[str]:
+        if value is None:
+            return []
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return []
+            if stripped.startswith("["):
+                parsed = json.loads(stripped)
+                if not isinstance(parsed, list):
+                    raise ValueError("trusted_proxies JSON must be a list")
+                return [str(item).strip() for item in parsed if str(item).strip()]
+            return [item.strip() for item in stripped.split(",") if item.strip()]
+        if isinstance(value, (set, frozenset, list, tuple)):
+            return [str(item).strip() for item in value if str(item).strip()]
+        raise ValueError("trusted_proxies must be a comma-separated string or collection")
 
     @field_validator("admin_phones", mode="before")
     @classmethod

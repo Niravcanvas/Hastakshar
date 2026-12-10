@@ -855,3 +855,92 @@ async def test_g3_no_tx_across_network_and_approval_commits_before_tts_and_persi
     assert conn2.approvals[0]["decision"] == "HAAN"
     assert conn2.pieces[piece2["id"]]["stage"] == "APPROVED"
     assert conn2.pieces[piece2["id"]]["price_inr"] == Decimal("2600")
+
+
+
+@pytest.mark.parametrize(
+    ("locale", "expected_native"),
+    [
+        ("en-IN", "The assistant is not connected yet."),
+        ("hi-IN", "सहायक अभी जुड़ा नहीं है।"),
+        ("mr-IN", "सहाय्यक अजून जोडलेला नाही."),
+        ("ta-IN", None),
+    ],
+)
+async def test_unconfigured_gemini_replies_assistant_not_connected_without_model(
+    locale: str,
+    expected_native: str | None,
+) -> None:
+    from app.config import Settings
+    from app.services.llm import GeminiLLM
+    from app.services.speech import GeminiSTT
+
+    conn = RecordingConn()
+    artisan = make_artisan(locale=locale)
+    piece = conn.seed_piece(artisan["id"], stage="DRAFT")
+    cfg = Settings(_env_file=None, app_env="test", gemini_api_key="")
+    deps = Deps(
+        conn=conn,
+        llm=GeminiLLM(cfg),
+        stt=GeminiSTT(cfg),
+        tts=None,
+        storage=FakeStorage(),
+        agents=AgentRegistry(),
+    )
+
+    text_res = await handle_turn(
+        deps,
+        artisan,
+        TurnInput(piece_id=piece["id"], text="price batao"),
+    )
+    assert text_res.reply.text_en == "The assistant is not connected yet."
+    assert text_res.reply.text_native == expected_native
+    assert text_res.needs is None
+    assert "did not understand" not in text_res.reply.text_en.lower()
+
+    audio_res = await handle_turn(
+        deps,
+        artisan,
+        TurnInput(piece_id=piece["id"], audio=b"audio-bytes", audio_content_type="audio/webm"),
+    )
+    assert audio_res.reply.text_en == "The assistant is not connected yet."
+    assert audio_res.reply.text_native == expected_native
+    assert audio_res.needs is None
+
+
+async def test_haan_na_approval_works_without_gemini_api_key() -> None:
+    from app.config import Settings
+    from app.domain.approval import payload_hash
+    from app.services.llm import GeminiLLM
+
+    conn = RecordingConn()
+    artisan = make_artisan(locale="hi-IN")
+    piece = conn.seed_piece(artisan["id"], stage="STORY_OK")
+    payload = {"piece_id": str(piece["id"]), "price_inr": "2800", "cost_floor_inr": "1900"}
+    prop = conn.seed_pending_proposal(
+        artisan["id"],
+        piece_id=piece["id"],
+        kind="price",
+        payload=payload,
+        payload_hash=payload_hash(payload),
+        spoken_summary="2800 rupaye?",
+    )
+    agent = FakePriceAgent()
+    registry = AgentRegistry()
+    registry.register(Intent.PRICE, agent, proposal_kinds=("price",))
+    cfg = Settings(_env_file=None, app_env="test", gemini_api_key="")
+    deps = _build_deps(
+        conn,
+        llm=GeminiLLM(cfg),
+        agents=registry,
+    )
+
+    res = await handle_turn(
+        deps,
+        artisan,
+        TurnInput(piece_id=piece["id"], text="Haan theek hai"),
+    )
+    assert res.proposal is None
+    assert conn.proposals[prop["id"]]["status"] == "approved"
+    assert len(agent.executed_proposals) == 1
+    assert agent.executed_proposals[0]["id"] == prop["id"]

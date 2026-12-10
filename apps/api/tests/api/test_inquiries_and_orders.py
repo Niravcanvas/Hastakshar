@@ -550,3 +550,121 @@ def test_orders_list_isolation_acceptance_gate_and_forward_only(api_harness: Api
             ).status_code
             == 409
         )
+
+
+
+def test_public_inquiry_rate_limit_ignores_spoofed_headers_from_untrusted_peer(
+    api_harness: ApiHarness,
+) -> None:
+    artisan, _ = seed_artisan_with_session(api_harness.db, phone="+919800001099")
+    pub_piece = _seed_piece(api_harness, artisan["id"], stage="PUBLISHED", title="Spoof Test Piece")
+    valid_body = {
+        "piece_id": str(pub_piece["id"]),
+        "buyer_name": "Kavita Boutique",
+        "buyer_contact": "+919811112222",
+        "qty": 6,
+        "offered_unit_price_inr": "2350",
+        "requested_days": 20,
+    }
+
+    for idx in range(5):
+        resp = api_harness.client.post(
+            "/api/v1/public/inquiries",
+            json=valid_body,
+            headers={
+                "CF-Connecting-IP": f"203.0.113.{idx + 1}",
+                "X-Forwarded-For": f"198.51.100.{idx + 1}",
+            },
+        )
+        assert resp.status_code == 201
+
+    blocked = api_harness.client.post(
+        "/api/v1/public/inquiries",
+        json=valid_body,
+        headers={
+            "CF-Connecting-IP": "203.0.113.200",
+            "X-Forwarded-For": "198.51.100.200",
+        },
+    )
+    assert blocked.status_code == 429
+    assert blocked.json()["error"]["code"] == "rate_limited"
+
+
+def test_resolve_client_ip_trusted_proxies_and_spoofing() -> None:
+    from starlette.requests import Request
+
+    from app.deps import resolve_client_ip
+
+    def make_req(peer_host: str, headers: dict[str, str] | None = None) -> Request:
+        raw_headers = [
+            (k.lower().encode("latin-1"), v.encode("latin-1"))
+            for k, v in (headers or {}).items()
+        ]
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/v1/public/inquiries",
+            "headers": raw_headers,
+            "client": (peer_host, 12345),
+        }
+        return Request(scope)
+
+    # Untrusted peer (default empty TRUSTED_PROXIES): ignores all proxy headers.
+    assert (
+        resolve_client_ip(
+            make_req(
+                "198.51.100.5",
+                {"CF-Connecting-IP": "203.0.113.10", "X-Forwarded-For": "203.0.113.11"},
+            ),
+            [],
+        )
+        == "198.51.100.5"
+    )
+
+    # Untrusted peer even when TRUSTED_PROXIES is non-empty: still ignores headers.
+    assert (
+        resolve_client_ip(
+            make_req(
+                "198.51.100.5",
+                {"CF-Connecting-IP": "203.0.113.10", "X-Forwarded-For": "203.0.113.11"},
+            ),
+            ["10.0.0.0/8", "172.16.0.0/12"],
+        )
+        == "198.51.100.5"
+    )
+
+    # Trusted peer with CF-Connecting-IP uses CF-Connecting-IP.
+    assert (
+        resolve_client_ip(
+            make_req(
+                "10.0.0.5",
+                {
+                    "CF-Connecting-IP": "203.0.113.99",
+                    "X-Forwarded-For": "198.51.100.1, 203.0.113.99",
+                },
+            ),
+            ["10.0.0.0/8"],
+        )
+        == "203.0.113.99"
+    )
+
+    # Trusted peer with X-Forwarded-For takes right-most untrusted entry, ignoring left-most.
+    assert (
+        resolve_client_ip(
+            make_req(
+                "10.0.0.5",
+                {"X-Forwarded-For": "1.2.3.4, 203.0.113.77, 10.0.0.9"},
+            ),
+            ["10.0.0.0/8"],
+        )
+        == "203.0.113.77"
+    )
+
+    # Malformed spoofed header falls back to peer IP.
+    assert (
+        resolve_client_ip(
+            make_req("10.0.0.5", {"X-Forwarded-For": "not-an-ip"}),
+            ["10.0.0.0/8"],
+        )
+        == "10.0.0.5"
+    )

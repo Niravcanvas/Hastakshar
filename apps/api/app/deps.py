@@ -4,6 +4,7 @@ import base64
 import contextlib
 import hashlib
 import inspect
+import ipaddress
 import json
 import logging
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
@@ -29,7 +30,7 @@ from app.db import pool as db_pool
 from app.db.repos import auth_sessions
 from app.domain.canonical import to_utc_iso
 from app.services.llm import LLM, GeminiLLM
-from app.services.otp import DemoModeOTP, OTPProvider, OTPUnavailable
+from app.services.otp import MSG91OTP, DemoModeOTP, OTPProvider, OTPUnavailable, TwilioOTP
 from app.services.speech import STT, TTS, GeminiSTT, GeminiTTS
 from app.services.storage import S3Storage, Storage, key_for
 from app.services.storage.s3 import build_s3_client
@@ -438,10 +439,18 @@ def get_storage(
 
 def get_otp(
     settings: Annotated[Settings, Depends(get_settings)],
+    client: Annotated[httpx.AsyncClient | None, Depends(get_http_client)] = None,
 ) -> OTPProvider:
     """Instantiate the configured OTP provider, refusing DEMO_MODE in production."""
+    provider_name = settings.otp_provider.strip().lower()
     try:
-        return DemoModeOTP(settings)
+        if provider_name == "twilio":
+            return TwilioOTP(settings, client=client)
+        if provider_name == "msg91":
+            return MSG91OTP(settings, client=client)
+        if provider_name in ("", "demo"):
+            return DemoModeOTP(settings)
+        raise OTPUnavailable(f"Unsupported OTP_PROVIDER: {provider_name}")
     except OTPUnavailable as exc:
         raise api_error(
             status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -568,6 +577,57 @@ def require_admin(
             "Admin access required",
         )
     return artisan
+
+
+def _parse_ip_address(raw: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    try:
+        return ipaddress.ip_address(raw.strip())
+    except ValueError:
+        return None
+
+
+def _parse_trusted_networks(
+    trusted_proxies: Sequence[str],
+) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+    for entry in trusted_proxies:
+        cleaned = entry.strip()
+        if not cleaned:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(cleaned, strict=False))
+        except ValueError:
+            continue
+    return tuple(networks)
+
+
+def resolve_client_ip(request: Request, trusted_proxies: Sequence[str] = ()) -> str:
+    """Return the client IP, honoring proxy headers only when the direct peer is trusted."""
+    peer_raw = request.client.host.strip() if request.client and request.client.host else ""
+    if not peer_raw:
+        return "unknown"
+
+    networks = _parse_trusted_networks(trusted_proxies)
+    peer_ip = _parse_ip_address(peer_raw)
+    if not networks or peer_ip is None or not any(peer_ip in net for net in networks):
+        return peer_raw
+
+    cf_ip_raw = request.headers.get("CF-Connecting-IP", "").strip()
+    if cf_ip_raw:
+        cf_ip = _parse_ip_address(cf_ip_raw)
+        if cf_ip is not None:
+            return str(cf_ip)
+
+    xff_raw = request.headers.get("X-Forwarded-For", "")
+    if xff_raw:
+        for entry in reversed(xff_raw.split(",")):
+            candidate = _parse_ip_address(entry)
+            if candidate is None:
+                continue
+            if not any(candidate in net for net in networks):
+                return str(candidate)
+
+    return peer_raw
 
 
 async def check_rate_limit(

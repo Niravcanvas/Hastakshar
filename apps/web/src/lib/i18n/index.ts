@@ -183,6 +183,8 @@ export interface ChromeStrings {
   onboardingQ3: string;
   onboardingQ4: string;
   onboardingQ5: string;
+  onboardingQ6: string;
+  numberNeeded: string;
   youSaidLabel: string;
   looksRightNext: string;
   finishOnboarding: string;
@@ -408,7 +410,9 @@ const EN_STRINGS: ChromeStrings = {
   onboardingQ2: "Which village or cluster do you work in?",
   onboardingQ3: "What do you make?",
   onboardingQ4: "How many looms do you have?",
-  onboardingQ5: "Days per piece and hourly wage?",
+  onboardingQ5: "How many days for one piece?",
+  onboardingQ6: "What is your hourly wage (₹)?",
+  numberNeeded: "Please give the answer as a number.",
   youSaidLabel: "You said",
   looksRightNext: "Looks right, next",
   finishOnboarding: "Finish setup",
@@ -636,7 +640,9 @@ const HI_STRINGS: ChromeStrings = {
   onboardingQ2: "आप किस गाँव या क्लस्टर से हैं?",
   onboardingQ3: "आप क्या बनाते हैं?",
   onboardingQ4: "आपके पास कितने करघे हैं?",
-  onboardingQ5: "एक चीज़ में कितने दिन और घंटे की मज़दूरी?",
+  onboardingQ5: "एक चीज़ बनने में कितने दिन लगते हैं?",
+  onboardingQ6: "आपकी प्रति घंटा मज़दूरी (₹) क्या है?",
+  numberNeeded: "कृपया जवाब अंकों में दें।",
   youSaidLabel: "आपने कहा",
   looksRightNext: "सही है, आगे",
   finishOnboarding: "पूरा करें",
@@ -864,7 +870,9 @@ const MR_STRINGS: ChromeStrings = {
   onboardingQ2: "तुमचे गाव किंवा क्लस्टर कोणते?",
   onboardingQ3: "तुम्ही काय बनवता?",
   onboardingQ4: "तुमच्याकडे किती हातमाग आहेत?",
-  onboardingQ5: "एका वस्तूसाठी दिवस आणि तासाची मजुरी?",
+  onboardingQ5: "एका वस्तूला किती दिवस लागतात?",
+  onboardingQ6: "तुमची तासाची मजुरी (₹) किती आहे?",
+  numberNeeded: "कृपया उत्तर अंकांमध्ये द्या.",
   youSaidLabel: "तुम्ही म्हणालात",
   looksRightNext: "बरोबर आहे, पुढे",
   finishOnboarding: "पूर्ण करा",

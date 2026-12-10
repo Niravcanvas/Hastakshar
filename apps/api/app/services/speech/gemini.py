@@ -231,6 +231,11 @@ class GeminiSTT:
         self._client = client
         self._timeout = DEFAULT_TIMEOUT_SECONDS
 
+    @property
+    def is_configured(self) -> bool:
+        """Return True when GEMINI_API_KEY is non-empty."""
+        return bool(self._api_key)
+
     async def transcribe(
         self,
         audio: bytes,
@@ -302,6 +307,11 @@ class GeminiTTS:
         self._voice = settings.gemini_tts_voice
         self._client = client
         self._timeout = DEFAULT_TIMEOUT_SECONDS
+
+    @property
+    def is_configured(self) -> bool:
+        """Return True when GEMINI_API_KEY is non-empty."""
+        return bool(self._api_key)
 
     async def synthesize(self, text: str, *, lang: str) -> Audio:
         """Synthesize speech audio (WAV 24 kHz mono) from text via Gemini TTS."""

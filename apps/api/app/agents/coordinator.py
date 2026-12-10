@@ -276,6 +276,30 @@ class Deps:
     stt_min_confidence: float = 0.5
 
 
+_ASSISTANT_NOT_CONNECTED_EN = "The assistant is not connected yet."
+_ASSISTANT_NOT_CONNECTED_BY_LANG: dict[str, str] = {
+    "en": _ASSISTANT_NOT_CONNECTED_EN,
+    "hi": "सहायक अभी जुड़ा नहीं है।",
+    "mr": "सहाय्यक अजून जोडलेला नाही.",
+}
+
+
+def _is_llm_configured(deps: Deps) -> bool:
+    # Only the real client can be unconfigured; it says so itself.
+    return deps.llm is not None and bool(getattr(deps.llm, "is_configured", True))
+
+
+def _assistant_not_connected_outcome(locale: str) -> _StepOutcome:
+    lang = locale.strip().lower().split("-", 1)[0]
+    reply_native = _ASSISTANT_NOT_CONNECTED_BY_LANG.get(lang)
+    return _StepOutcome(
+        reply_native=reply_native,
+        reply_en=_ASSISTANT_NOT_CONNECTED_EN,
+        needs=None,
+        agent_name="coordinator",
+    )
+
+
 @dataclass(slots=True)
 class _StepOutcome:
     reply_native: str | None
@@ -422,6 +446,15 @@ async def _step_input(
             ok=False,
             extra={"reason": "stt_unavailable"},
         )
+        if not _is_llm_configured(deps):
+            return _InputState(
+                "",
+                locale,
+                None,
+                audio_key,
+                degraded,
+                _assistant_not_connected_outcome(locale),
+            )
         return _InputState(
             "",
             locale,
@@ -458,6 +491,15 @@ async def _step_input(
             ok=False,
             extra={"reason": "stt_error"},
         )
+        if not _is_llm_configured(deps):
+            return _InputState(
+                "",
+                locale,
+                None,
+                audio_key,
+                degraded,
+                _assistant_not_connected_outcome(locale),
+            )
         return _InputState(
             "",
             locale,
@@ -1054,6 +1096,9 @@ async def _step_route_and_agent(
 ) -> _StepOutcome:
     stage: str | None = str(piece["stage"]) if piece is not None else None
     onboarded = _artisan_onboarded(artisan)
+
+    if not _is_llm_configured(deps):
+        return _assistant_not_connected_outcome(locale)
 
     route_started = time.monotonic()
     intent = await route_intent(deps.llm, utterance, stage, locale)
