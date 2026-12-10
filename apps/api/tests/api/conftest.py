@@ -34,6 +34,7 @@ class FakeSettings:
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""
+    ondc_sandbox_enabled: bool = False
 
 
 @dataclass

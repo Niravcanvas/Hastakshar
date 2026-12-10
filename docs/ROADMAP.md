@@ -82,7 +82,7 @@ The five agents are written and pass their tests with test doubles. None has run
 - [~] Checkout in Razorpay **test mode**, webhook with signature check in FastAPI, order created PENDING (tested against Postgres with a stand-in for Razorpay; needs test keys)
 - [x] Orders move forward only (Accept, Dispatch, Deliver) behind an approved `order_accept` proposal
 - [ ] **Saudā**: bulk inquiry form, capacity audit, counter-offer proposal, approval, send
-- [ ] ONDC mock BPP (`search/select/init/confirm`) labelled sandbox
+- [x] ONDC mock BPP (`search/select/init/confirm`) labelled sandbox, off unless `ONDC_SANDBOX_ENABLED=true` (see ONDC.md)
 - Exit: D-11 step 3 works.
 
 ## M5 · Channels and the judge console

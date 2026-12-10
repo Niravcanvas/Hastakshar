@@ -104,6 +104,10 @@ Order = {"id","piece_id","buyer","amount_inr","channel","status","piece_title": 
 
 `GET /public/pieces?craft=&cluster=&q=&cursor=` — published pieces only, with maker and cluster. `GET /public/pieces/{id}`. `GET /public/story/{id}` → `{piece, maker, provenance: {record, signature, key_id, verified: bool}}`. `GET /public/provenance/key` → `{key_id, public_key}`.
 
+## ONDC sandbox (mock BPP, disabled by default)
+
+`POST /ondc/search`, `POST /ondc/select`, `POST /ondc/init`, `POST /ondc/confirm` (*public*, rate-limited per client IP). Enabled only when `ONDC_SANDBOX_ENABLED=true` (`404` otherwise). Every response carries `"mock": true` and `"network": "ondc-sandbox"`, and `confirm` writes nothing. See [ONDC.md](ONDC.md).
+
 ## Admin (admin role)
 
 Admin role comes from `ADMIN_PHONES` allowlist in env (anonymous → `401`, non-admin → `403`).

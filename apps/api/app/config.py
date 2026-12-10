@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""
+    ondc_sandbox_enabled: bool = False
     next_public_api_url: str = "http://localhost:8000"
     web_origin: str = "http://localhost:3000"
 

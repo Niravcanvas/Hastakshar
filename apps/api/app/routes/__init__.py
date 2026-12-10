@@ -6,6 +6,7 @@ from app.routes.inquiries import public_router as public_inquiries_router
 from app.routes.inquiries import router as inquiries_router
 from app.routes.market import router as market_router
 from app.routes.me import router as me_router
+from app.routes.ondc import router as ondc_router
 from app.routes.orders import router as orders_router
 from app.routes.pieces import router as pieces_router
 from app.routes.story import router as story_router
@@ -24,6 +25,7 @@ ALL_ROUTERS = (
     orders_router,
     story_router,
     webhooks_router,
+    ondc_router,
     admin_router,
     health_router,
 )
