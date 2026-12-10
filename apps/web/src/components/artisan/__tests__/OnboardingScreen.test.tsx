@@ -66,7 +66,7 @@ describe("OnboardingScreen days and wage steps", () => {
     fireEvent.click(screen.getByRole("button", { name: "Looks right, next" }));
     await screen.findByText("What do you make?");
     fireEvent.click(screen.getByRole("button", { name: "Looks right, next" }));
-    await screen.findByText("How many looms do you have?");
+    await screen.findByText("How many workstations or looms do you have?");
     fireEvent.click(screen.getByRole("button", { name: "Looks right, next" }));
 
     // Step 5: days per piece (not pre-filled with default 5, parses "4 days" -> 4)

@@ -85,7 +85,7 @@ describe("Artisan UI screens & guardrails", () => {
       </ArtisanSessionProvider>
     );
 
-    const loomsInput = (await screen.findByLabelText("Looms")) as HTMLInputElement;
+    const loomsInput = (await screen.findByLabelText("Workstations / Looms")) as HTMLInputElement;
     expect(loomsInput.value).toBe("2");
     fireEvent.change(loomsInput, { target: { value: "3" } });
 
