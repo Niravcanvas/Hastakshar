@@ -5,9 +5,15 @@ import { ErrorEnvelopeSchema } from "./schemas";
 const DEFAULT_API_URL = "http://localhost:8000";
 
 export function getApiBaseUrl(): string {
+  if (typeof window !== "undefined") {
+    const host = window.location?.hostname ?? "";
+    if (host && host !== "localhost" && host !== "127.0.0.1") {
+      return "";
+    }
+  }
   const raw =
     (typeof window === "undefined"
-      ? process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL
+      ? process.env.INTERNAL_API_URL ?? process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL
       : process.env.NEXT_PUBLIC_API_URL) ?? DEFAULT_API_URL;
   return raw.replace(/\/+$/, "").replace(/\/api\/v1$/, "");
 }
