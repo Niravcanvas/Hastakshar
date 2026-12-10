@@ -68,8 +68,7 @@ export function PieceBuyPanel({ product }: { product: PublicPiece }) {
   return (
     <div className="space-y-4 pt-2">
       <div className="rounded border border-neutral-line bg-neutral-surface px-3.5 py-2.5 text-[13px] text-neutral-muted">
-        <strong className="font-semibold text-neutral-ink">Test mode:</strong> Razorpay test-mode
-        order creation · no real money is charged.
+        <strong className="font-semibold text-neutral-ink">Test mode:</strong> Razorpay test order · no real money is charged.
       </div>
 
       {checkoutRes ? (

@@ -78,13 +78,13 @@ export default async function StoryPage({ params }: PageProps) {
               </h1>
               <p className="text-sm text-neutral-muted">
                 {errorKind === "not_found"
-                  ? "No published provenance record exists for this ID."
+                  ? "No published story card exists for this link."
                   : errorKind === "unavailable"
-                    ? "The provenance service is not responding yet."
+                    ? "The story service is not responding yet."
                     : errorMsg}
               </p>
               <LinkButton href="/shop" variant="secondary" fullWidth>
-                Back to storefront
+                Back to the shop
               </LinkButton>
             </div>
           </main>

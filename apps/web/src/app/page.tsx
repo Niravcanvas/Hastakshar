@@ -10,7 +10,7 @@ import { JOURNAL_ENTRIES } from "@/content/journal";
 import { assetUrl } from "@/lib/assets";
 
 export const metadata: Metadata = {
-  title: { absolute: "hastakshar · Your craft. Your words. Your price." },
+  title: { absolute: "hastakshar · The maker's signature" },
   description:
     "Tell Hastakshar about a piece in your own language. It writes the listing, works out a price that covers your costs, and does nothing until you say haan.",
 };
@@ -115,11 +115,9 @@ export default function HomePage() {
         <div className="max-w-[1200px] mx-auto px-5 lg:px-8 space-y-10 lg:space-y-14">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 lg:items-end">
             <h1 className="lg:col-span-7 text-[52px] sm:text-[64px] lg:text-[clamp(68px,7.4vw,112px)] leading-[1.02] font-semibold text-neutral-ink tracking-tight">
-              Your craft.
+              Tell us about
               <br />
-              Your words.
-              <br />
-              Your price.
+              the cloth you made.
             </h1>
 
             <div className="lg:col-span-5 space-y-6">

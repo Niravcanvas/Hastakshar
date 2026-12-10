@@ -61,9 +61,9 @@ export default async function CheckoutPage({ params }: PageProps) {
             </h1>
             <p className="text-sm text-neutral-muted">
               {errorKind === "not_found"
-                ? "This piece may have been unpublished or does not exist."
+                ? "This piece may have been taken down, or the link is wrong."
                 : errorKind === "unavailable"
-                  ? "The storefront service is not responding yet."
+                  ? "The shop service is not responding yet."
                   : errorMsg}
             </p>
           </div>

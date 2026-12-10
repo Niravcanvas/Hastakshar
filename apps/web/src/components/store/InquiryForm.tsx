@@ -60,11 +60,11 @@ export function InquiryForm({ initialPieceId = "", availablePieces }: InquiryFor
       return;
     }
     if (!Number.isInteger(parsedQty) || parsedQty < 1) {
-      setErrorMsg("Quantity must be a positive whole number.");
+      setErrorMsg("Quantity must be a whole number, 1 or more.");
       return;
     }
     if (!Number.isInteger(parsedDays) || parsedDays < 1) {
-      setErrorMsg("Needed within (days) must be a positive whole number.");
+      setErrorMsg("Days needed must be a whole number, 1 or more.");
       return;
     }
     if (!/^\d+(\.\d{1,2})?$/.test(cleanPrice)) {
@@ -197,7 +197,7 @@ export function InquiryForm({ initialPieceId = "", availablePieces }: InquiryFor
               required
               value={pieceId}
               onChange={(e) => setPieceId(e.target.value)}
-              placeholder="UUID of a published piece"
+              placeholder="Piece ID from the listing"
               className="w-full min-h-[48px] px-3.5 py-2.5 rounded border border-neutral-line-strong bg-neutral-canvas font-mono text-sm text-neutral-ink placeholder:text-neutral-muted"
             />
           </div>
