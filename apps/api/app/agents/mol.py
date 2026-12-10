@@ -48,8 +48,8 @@ _MISSING_FIELD_PROMPTS: dict[str, tuple[str, str]] = {
         "How much did dyeing or finishing cost in rupees for this piece?",
     ),
     "loom_hours": (
-        "Ask the artisan in one short sentence how many loom or crafting hours this piece took.",
-        "How many loom hours did this piece take?",
+        "Ask the artisan in one short sentence how many crafting or loom hours this piece took.",
+        "How many crafting hours did this piece take?",
     ),
     "overhead_inr": (
         "Ask the artisan in one short sentence how much other overhead cost in rupees "
