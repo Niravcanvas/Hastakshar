@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { QrCode } from "lucide-react";
 import { Button, LinkButton } from "@/components/Button";
 import { StateArt } from "@/components/StateArt";
+import { StoryQr } from "@/components/StoryQr";
 import { ArtisanSubpageHeader } from "@/components/artisan/ArtisanSubpageHeader";
 import { useArtisanSession } from "@/components/artisan/ArtisanSessionContext";
 import { ApiError, listPieces, type Piece } from "@/lib/api";
@@ -102,7 +102,11 @@ export function ProfileCardsScreen() {
               className="border border-neutral-line rounded bg-neutral-canvas p-5 space-y-4 text-center"
             >
               <div className="w-36 h-36 mx-auto rounded bg-neutral-surface flex items-center justify-center">
-                <QrCode size={108} strokeWidth={1.5} className="text-neutral-ink" aria-hidden="true" />
+                <StoryQr
+                  pieceId={piece.id}
+                  label={`${strings.cardScanHint} ${piece.title ?? strings.untitledPiece}`}
+                  className="w-full h-full"
+                />
               </div>
 
               <div className="space-y-1">

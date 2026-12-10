@@ -11,8 +11,8 @@ import {
   Clock,
   Image as ImageIcon,
   Lock,
-  QrCode,
 } from "lucide-react";
+import { StoryQr } from "@/components/StoryQr";
 import { BrandMark } from "@/components/BrandMark";
 import { LinkButton } from "@/components/Button";
 import { HaanNaButtons } from "@/components/HaanNaButtons";
@@ -202,7 +202,11 @@ export function ProposalScreen() {
             className="w-48 h-48 rounded border border-neutral-line bg-neutral-surface flex items-center justify-center hover:border-neutral-line-strong transition-colors"
             aria-label={strings.previewStoryCard}
           >
-            <QrCode size={120} strokeWidth={1.5} className="text-neutral-ink" aria-hidden="true" />
+            <StoryQr
+              pieceId={publishedPieceId}
+              label={strings.previewStoryCard}
+              className="w-40 h-40"
+            />
           </Link>
 
           {shareNote ? (

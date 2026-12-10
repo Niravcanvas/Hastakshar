@@ -235,15 +235,21 @@ export default async function StoryPage({ params }: PageProps) {
           </section>
 
           <div className="md:hidden space-y-2.5 pt-1">
-            <LinkButton
-              href={`/shop/${encodeURIComponent(piece.id)}/checkout`}
-              fullLoad
-              variant="primary"
-              fullWidth
-              className="tabular-nums"
-            >
-              Buy · {formatOptionalRupees(piece.price_inr)}
-            </LinkButton>
+            {piece.stage === "SOLD" ? (
+              <p className="text-base font-medium text-neutral-ink text-center">
+                This piece has been sold.
+              </p>
+            ) : (
+              <LinkButton
+                href={`/shop/${encodeURIComponent(piece.id)}/checkout`}
+                fullLoad
+                variant="primary"
+                fullWidth
+                className="tabular-nums"
+              >
+                Buy · {formatOptionalRupees(piece.price_inr)}
+              </LinkButton>
+            )}
 
             <LinkButton
               href={`/inquiry?piece_id=${encodeURIComponent(piece.id)}`}

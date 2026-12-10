@@ -231,6 +231,14 @@ def test_public_pieces_and_story_require_published_and_provenance(
     assert story_data["provenance"]["verified"] is True
     assert story_data["provenance"]["key_id"] == kid
 
+    # A sold piece keeps its story for the buyer who scans the card, but leaves the shop.
+    api_harness.db.pieces[pub_id]["stage"] = "SOLD"
+    sold_story = api_harness.client.get(f"/api/v1/public/story/{pub_id}")
+    assert sold_story.status_code == 200
+    assert sold_story.json()["piece"]["stage"] == "SOLD"
+    assert api_harness.client.get(f"/api/v1/public/pieces/{pub_id}").status_code == 404
+    api_harness.db.pieces[pub_id]["stage"] = "PUBLISHED"
+
     key_resp = api_harness.client.get("/api/v1/public/provenance/key")
     assert key_resp.status_code == 200
     assert key_resp.json()["key_id"] == kid

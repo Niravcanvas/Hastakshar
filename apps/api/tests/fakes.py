@@ -1144,8 +1144,9 @@ class FakeConn:
             idx += 2
         limit = int(args[idx]) if "LIMIT %s" in sql else 100
 
+        stages = {"PUBLISHED", "SOLD"} if "IN ('PUBLISHED', 'SOLD')" in sql else {"PUBLISHED"}
         for piece in candidates:
-            if piece["stage"] != "PUBLISHED":
+            if piece["stage"] not in stages:
                 continue
             art = self.db.artisans.get(piece["artisan_id"])
             if art is None:

@@ -163,8 +163,10 @@ def _fetch_published_piece(
     piece_id: UUID,
     *,
     hide_fixtures: bool,
+    include_sold: bool = False,
 ) -> dict[str, Any] | None:
-    clauses = ["p.id = %s", "p.stage = 'PUBLISHED'"]
+    stages = "p.stage IN ('PUBLISHED', 'SOLD')" if include_sold else "p.stage = 'PUBLISHED'"
+    clauses = ["p.id = %s", stages]
     if hide_fixtures:
         clauses.append("p.is_fixture = FALSE")
         clauses.append("a.is_fixture = FALSE")
@@ -192,9 +194,14 @@ def get_public_story(
     conn: ConnDep,
     settings: SettingsDep,
 ) -> PublicStoryResponse:
-    """Return a published piece's story card and verified provenance record (404 until signed)."""
+    """Return a piece's story card and verified provenance record (404 until signed).
+
+    Sold pieces stay readable: the buyer scans the card after the sale.
+    """
     app_env = settings.app_env.strip().lower()
-    row = _fetch_published_piece(conn, piece_id, hide_fixtures=(app_env == "production"))
+    row = _fetch_published_piece(
+        conn, piece_id, hide_fixtures=(app_env == "production"), include_sold=True
+    )
     if row is None:
         raise api_error(status.HTTP_404_NOT_FOUND, "not_found", "Published piece not found")
 
