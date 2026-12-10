@@ -1,6 +1,6 @@
 # Handover, 10 December 2026
 
-Read this first. The checkboxes in [ROADMAP.md](ROADMAP.md) lag behind the code; where they disagree, this page is right.
+Read this first. [ROADMAP.md](ROADMAP.md) has the item-by-item status.
 
 ## Set up
 
@@ -15,6 +15,14 @@ make migrate
 `make migrate` needs `uv` and applies everything up to `0005_whatsapp.sql`. For work outside Docker, run `npm install` in `apps/web`, then `make dev`. `.env` is not in git: fill in your own keys or get them from the owner privately.
 
 Checks: `make verify`. Some tests only run against Postgres: set `TEST_DATABASE_URL` to an empty database, because one test expects it to be empty. `make test-db` points at the development database by default, so set the variable first.
+
+A fresh clone has no test database. Create it once:
+
+```bash
+docker compose exec -T db psql -U hastakshar -d hastakshar -c 'CREATE DATABASE hastakshar_test'
+```
+
+CI has no Postgres, so the database tests are skipped there and a green run says nothing about the SQL. Run them locally before changing approval code, queries or migrations.
 
 ## What works in code
 

@@ -42,23 +42,23 @@ The orders, inquiries, admin, checkout and SMS code routes are built, and the we
 
 Goal: a person can sign in, create a piece, upload a photo, and see it back. Nothing hard-coded.
 
-- [ ] **Services layer** (`apps/api/app/services/`): `llm` (Gemini), `speech` (Gemini STT/TTS), `storage` (S3 presigned upload and read), `otp` (provider interface + `DEMO_MODE` implementation), each behind a Protocol, each with tests using `httpx.MockTransport` (spec: AGENTS_SPEC §1)
+- [x] **Services layer** (`apps/api/app/services/`): `llm` (Gemini), `speech` (Gemini STT/TTS), `storage` (S3 presigned upload and read), `otp` (provider interface + `DEMO_MODE` implementation), each behind a Protocol, each with tests using `httpx.MockTransport` (spec: AGENTS_SPEC §1)
 - [x] **Auth and sessions**: phone OTP, Redis sessions with expiry and rate limits, `artisan_id` resolved once per request (API §Auth)
-- [ ] **Core routes**: `/me`, pieces CRUD, upload URLs, comparables import, health (API §Routes)
+- [x] **Core routes**: `/me`, pieces CRUD, upload URLs, comparables import, health (API §Routes)
 - [x] **Migration 0003**: `is_fixture` flags, `comparables` provenance columns (`source_url`, `observed_at`, `imported_by`), `state_wages` config table, `otp_challenges`
-- [ ] **Web wired to the API**: typed client, auth flow, every screen reads real data with loading, empty and error states; all hard-coded demo content removed
-- [ ] **Dev fixtures** script (`make seed-dev`, development only, labelled)
+- [x] **Web wired to the API**: typed client, auth flow, every screen reads real data with loading, empty and error states; all hard-coded demo content removed
+- [x] **Dev fixtures** script (`make seed-dev`, development only, labelled)
 - Exit: sign in on a phone, create a piece, upload a photo, reload and see it; `grep -r "Demo data" apps/web/src` returns nothing.
 
 ## M2 · The voice turn and the approval gate
 
 Goal: speak, hear a reply, and approve or reject by voice or button, safely.
 
-- [ ] **Coordinator**: per-piece state machine (D-02), intent routing, stage permission checks (AGENTS_SPEC §2)
-- [ ] **Turn pipeline** `POST /api/v1/turn`: audio or text in, STT, pending-proposal check first, route, agent, TTS, reply with proposal card, `agent_events` row per step (API §Turn)
-- [ ] **Approval flow end to end**: create proposal with hash, read aloud, classify, append approval, `can_execute`, execute exactly the stored payload, stage move via `set_stage_from_approved_proposal`
-- [ ] **PWA recorder**: MediaRecorder chunks ≤ 25 s, offline queue (IndexedDB), reply audio playback, mic and Haan/Na wired to the real turn endpoint
-- [ ] Guardrail integration tests against a real Postgres (`make test-db`, runs in CI with a service container)
+- [~] **Coordinator**: per-piece state machine (D-02), intent routing, stage permission checks (AGENTS_SPEC §2) (built and tested with test doubles; **K** live Gemini)
+- [~] **Turn pipeline** `POST /api/v1/turn`: audio or text in, STT, pending-proposal check first, route, agent, TTS, reply with proposal card, `agent_events` row per step (API §Turn) (built; **K** live speech and Gemini)
+- [x] **Approval flow end to end**: create proposal with hash, read aloud, classify, append approval, `can_execute`, execute exactly the stored payload, stage move via `set_stage_from_approved_proposal`
+- [~] **PWA recorder**: MediaRecorder chunks ≤ 25 s, offline queue (IndexedDB), reply audio playback, mic and Haan/Na wired to the real turn endpoint (built; not tried on a phone)
+- [~] Guardrail integration tests against a real Postgres (`make test-db`, runs in CI with a service container) (tests exist and pass locally; CI has no Postgres, so they are skipped there)
 - Exit: say "nahi", change the price, say "haan"; the approvals table shows two rows with the right hashes; no price changed on the first.
 
 ## M3 · The agents
@@ -69,25 +69,25 @@ The five agents are written and pass their tests with test doubles. None has run
 - [~] **Kahani** (story): native-language story plus normalized English, craft terms preserved
 - [~] **Mol** (price): cost inputs by voice, floor from code, market band from real comparables, suggestion proposal
 - [~] **Bazaar** (listing): publish proposal, listing record, ONDC catalog payload (sandbox)
-- [~] **Pehchaan** (provenance): sign on publish, QR payload (card not drawn yet), public verify endpoint and key id
+- [~] **Pehchaan** (provenance): sign on publish, QR payload and scannable code on the story card, public verify endpoint and key id
 - [ ] **Comparables**: importer (CSV with source and date per row) and admin upload page; **H** collect real comparable listings for ikat, jamdani, kantha and bandhani
 - [ ] **Onboarding** by voice: language, name, village, craft, looms, wage assumption
 - Exit: D-11 steps 1 and 2 work with real speech in Hindi and Marathi.
 
 ## M4 · Commerce
 
-- [ ] Storefront reads published pieces only; product page, story page with live signature verification
+- [~] Storefront reads published pieces only; product page, story page with live signature verification (built; live signature check not tried on a deployed build)
 - [~] Checkout in Razorpay **test mode**, webhook with signature check in FastAPI, order created PENDING (tested against Postgres with a stand-in for Razorpay; needs test keys)
 - [x] Orders move forward only (Accept, Dispatch, Deliver) behind an approved `order_accept` proposal
-- [ ] **Saudā**: bulk inquiry form, capacity audit, counter-offer proposal, approval, send
+- [~] **Saudā**: bulk inquiry form, capacity audit, counter-offer proposal, approval, send (form, capacity and floor audit built; counter-offer and sending not built)
 - [x] ONDC mock BPP (`search/select/init/confirm`) labelled sandbox, off unless `ONDC_SANDBOX_ENABLED=true` (see ONDC.md)
 - Exit: D-11 step 3 works.
 
 ## M5 · Channels and the judge console
 
-- [ ] WhatsApp Cloud API webhook into the same turn pipeline, plus an in-app simulator (**K** real number optional)
-- [ ] Admin console computed from the database: approvals log, zero-violation counters, agent trace and latency, impact metrics, hide-fixtures toggle
-- [ ] Notifications for new inquiries and orders (WhatsApp or in-app)
+- [~] WhatsApp Cloud API webhook into the same turn pipeline, plus an in-app simulator (**K** real number optional) (webhook built and tested with a stand-in for Meta; **K** live number; no in-app simulator)
+- [~] Admin console computed from the database: approvals log, zero-violation counters, agent trace and latency, impact metrics, hide-fixtures toggle (pages and routes built; figures not checked against real use)
+- [~] Notifications for new inquiries and orders (WhatsApp or in-app) (paid orders show in the app; nothing for inquiries)
 
 ## M6 · Hardening and the demo
 
