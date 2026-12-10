@@ -36,6 +36,8 @@ function hashedKey(relPath, hash8) {
 export function buildManifest() {
   const manifest = {};
   for (const { rel, full } of walkFiles(publicDir)) {
+    // A service worker must be served from the app's own origin, never the CDN.
+    if (rel === "sw.js") continue;
     const hash8 = createHash("sha256").update(readFileSync(full)).digest("hex").slice(0, 8);
     manifest[`/${rel}`] = hashedKey(rel, hash8);
   }

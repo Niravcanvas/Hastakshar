@@ -5,6 +5,7 @@ import {
   Noto_Sans_Devanagari,
   Noto_Sans_Tamil,
 } from "next/font/google";
+import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import "./globals.css";
 
 const latinFont = Google_Sans_Flex({
@@ -62,6 +63,7 @@ export default function RootLayout({
       className={`${latinFont.variable} ${devanagariFont.variable} ${tamilFont.variable} ${bengaliFont.variable} h-full antialiased`}
     >
       <body className="min-h-dvh bg-neutral-canvas text-neutral-body font-sans flex flex-col">
+        <ServiceWorkerRegistrar />
         {children}
       </body>
     </html>

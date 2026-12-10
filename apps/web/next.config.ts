@@ -98,6 +98,7 @@ const PUBLIC_MARKETING_ROUTES = [
 
 const PUBLIC_ASSET_ROUTES = [
   "/brand/:path*",
+  "/icons/:path*",
   "/illustrations/:path*",
   "/photos/:path*",
   "/videos/:path*",
@@ -134,6 +135,10 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: securityHeaders,
+      },
+      {
+        source: "/sw.js",
+        headers: [{ key: "Cache-Control", value: "no-cache" }],
       },
       ...PUBLIC_MARKETING_ROUTES.map((source) => ({
         source,

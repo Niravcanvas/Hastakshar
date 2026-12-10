@@ -60,6 +60,8 @@ describe("asset-manifest.json", () => {
   it("matches every file in apps/web/public with current sha256 hashes", () => {
     const expected: Record<string, string> = {};
     for (const { rel, full } of collectPublicFiles(PUBLIC_DIR)) {
+      // The service worker is served by the app itself, never by the CDN.
+      if (rel === "sw.js") continue;
       expected[`/${rel}`] = expectedHashedKey(rel, full);
     }
     expect(manifest).toEqual(expected);
