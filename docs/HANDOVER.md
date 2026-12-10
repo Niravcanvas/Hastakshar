@@ -26,7 +26,7 @@ CI has no Postgres, so the database tests are skipped there and a green run says
 
 ## What works in code
 
-- Phone sign-in (demo OTP, Twilio or MSG91), onboarding, photos, story, price, publish and provenance signing, each behind a spoken or tapped haan.
+- Phone sign-in (demo OTP, Twilio or MSG91), onboarding, photos and story. Price and publish each wait for a spoken or tapped haan, and publishing signs the provenance record.
 - Storefront, story page with QR code, and Razorpay test-mode checkout. A paid order waits for the maker to ask for it, hear it and accept.
 - WhatsApp channel. A haan counts only if it was sent after the summary reached the chat. See [WHATSAPP.md](WHATSAPP.md).
 - ONDC sandbox, a labelled mock, off by default. See [ONDC.md](ONDC.md).
