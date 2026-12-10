@@ -41,7 +41,7 @@ Hastakshar means signature. We are building it for people who make things by han
 
 Intro: How Hastakshar works, and why. By the Hastakshar team.
 
-### price-starts-at-your-cost — Why the price starts at your cost (10 December 2026)
+### price-starts-at-your-cost: Why the price starts at your cost (10 December 2026)
 
 Lead: Before asking what the market will pay, work out what the piece cost to make.
 
@@ -53,7 +53,7 @@ Only then does it look at comparable listings, and each comparable keeps its sou
 
 For bulk requests the line is higher: the floor plus fifteen percent. A large order ties up looms for weeks, and a mistake costs more.
 
-### what-truth-lock-leaves-out — What we leave off a listing (10 December 2026)
+### what-truth-lock-leaves-out: What we leave off a listing (10 December 2026)
 
 Lead: A listing is only useful if the buyer can believe it.
 
@@ -63,7 +63,7 @@ If nothing supports a claim, it stays off the listing and the maker is asked. Ph
 
 This has limits. The system cannot test a fibre in a laboratory. It can only record who said what, and refuse to say more than that.
 
-### what-a-signed-card-proves — What a signed story card proves, and what it does not (10 December 2026)
+### what-a-signed-card-proves: What a signed story card proves, and what it does not (10 December 2026)
 
 Lead: Scan the card. Then read this.
 

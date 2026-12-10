@@ -39,5 +39,6 @@ make verify
 
 ## Documentation
 
+- [Handover](docs/HANDOVER.md): what works, what is untested, what to fix next
 - [Contributing](docs/CONTRIBUTING.md): invariants and how to verify a change
-- [docs/](docs/) — [Context](docs/CONTEXT.md), [Architecture](docs/ARCHITECTURE.md), [Decisions](docs/DECISIONS.md), [Brand](docs/BRAND.md), [Survey](docs/SURVEY.md)
+- [docs/](docs/): [Context](docs/CONTEXT.md), [Architecture](docs/ARCHITECTURE.md), [Decisions](docs/DECISIONS.md), [Brand](docs/BRAND.md), [Survey](docs/SURVEY.md)

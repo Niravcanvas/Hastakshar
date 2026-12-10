@@ -51,7 +51,7 @@ Piece = {"id","stage","title","attributes","claims":[{"attribute","value","evide
 
 ## Turn (the voice and text loop)
 
-`POST /turn` — `multipart/form-data` (audio) or JSON (text). Fields: `piece_id?`, `lang?` (hint), `audio` (webm/ogg/wav/mp4, ≤ 25 s, ≤ 2 MiB) **or** `text`, `channel` (`pwa`|`button`).
+`POST /turn`: `multipart/form-data` (audio) or JSON (text). Fields: `piece_id?`, `lang?` (hint), `audio` (webm/ogg/wav/mp4, ≤ 25 s, ≤ 2 MiB) **or** `text`, `channel` (`pwa`|`button`).
 
 Button taps use JSON: `{"channel":"button","proposal_id","decision":"HAAN"|"NA"}`; the server still checks the hash and status.
 
@@ -76,7 +76,7 @@ Behaviour that clients may rely on: if a proposal is pending, the next utterance
 ## Market and comparables
 
 `GET /market/band?craft=&material=&size=` → `{band: {...}|null, n, sources: [{source, observed_at}]}` (`band: null` with `n: 0` when there is no data; the client says so).
-`POST /admin/comparables/import` (admin) — CSV upload (`craft, material, size, price_inr, source, source_url, observed_at`), validated row by row; returns `{imported, rejected: [{row, reason}]}`.
+`POST /admin/comparables/import` (admin): CSV upload (`craft, material, size, price_inr, source, source_url, observed_at`), validated row by row; returns `{imported, rejected: [{row, reason}]}`.
 
 ## Inquiries and orders (M4)
 
@@ -102,7 +102,7 @@ Order = {"id","piece_id","buyer","amount_inr","channel","status","piece_title": 
 
 ## Public
 
-`GET /public/pieces?craft=&cluster=&q=&cursor=` — published pieces only, with maker and cluster. `GET /public/pieces/{id}`. `GET /public/story/{id}` → `{piece, maker, provenance: {record, signature, key_id, verified: bool}}`. `GET /public/provenance/key` → `{key_id, public_key}`.
+`GET /public/pieces?craft=&cluster=&q=&cursor=`: published pieces only, with maker and cluster. `GET /public/pieces/{id}`. `GET /public/story/{id}` → `{piece, maker, provenance: {record, signature, key_id, verified: bool}}`. `GET /public/provenance/key` → `{key_id, public_key}`.
 
 ## ONDC sandbox (mock BPP, disabled by default)
 

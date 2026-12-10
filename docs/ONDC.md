@@ -1,4 +1,4 @@
-# ONDC Sandbox (Mock Seller App / BPP)
+# ONDC sandbox (mock seller app / BPP)
 
 Hastakshar includes a **labelled ONDC:RET16 sandbox** for local demos and protocol walk-throughs.
 
@@ -124,7 +124,7 @@ curl -sS -X POST "$BASE_URL/confirm" \
 
 Moving from this sandbox to a live ONDC Seller App (BPP) on `ONDC:RET16` requires:
 
-1. **ONDC Registry onboarding:** Registering a `subscriber_id`, `unique_key_id`, `subscriber_url`, and domain (`ONDC:RET16`) with the ONDC registry, plus completing pre-prod/prod compliance sign-off (`[UNVERIFIED]` — exact portal workflow and current ONDC v1.2.x certification checklist not verified against live ONDC docs here).
-2. **Ed25519 request signing and verification:** Signing every outbound `on_*` callback with a BLAKE-512 body digest and Ed25519 `Authorization: Signature ...` header, and verifying incoming BAP `Authorization` headers by looking up the caller's public key in the ONDC `/lookup` registry (`[UNVERIFIED]` — exact header parameters and key-rotation TTL not verified against live ONDC specs here).
-3. **Asynchronous Beckn callbacks:** Live ONDC BPPs return a synchronous `ACK`/`NACK` to `search`/`select`/`init`/`confirm` and POST the `on_*` payload asynchronously to the BAP's `bap_uri` (via a background worker/queue), rather than returning `on_*` inline.
-4. **Order persistence, Haan gate, and post-fulfillment flows:** A real `confirm` would create a `PENDING` order; as with storefront orders, the maker then asks to accept it, hears the summary, and approves with a spoken `HAAN` before the piece moves to `SOLD`. Live participation also requires Issue & Grievance Management (IGM) and Reconciliation & Settlement Framework (RSF) endpoints (`[UNVERIFIED]` — exact IGM/RSF schema versions not verified here).
+1. **ONDC Registry onboarding:** Registering a `subscriber_id`, `unique_key_id`, `subscriber_url`, and domain (`ONDC:RET16`) with the ONDC registry, plus completing pre-prod/prod compliance sign-off (`[UNVERIFIED]`: exact portal workflow and current ONDC v1.2.x certification checklist not verified against live ONDC docs here).
+2. **Ed25519 request signing and verification:** Signing every outbound `on_*` callback with a BLAKE-512 body digest and Ed25519 `Authorization: Signature ...` header, and verifying incoming BAP `Authorization` headers by looking up the caller's public key in the ONDC `/lookup` registry (`[UNVERIFIED]`: exact header parameters and key-rotation TTL not verified against live ONDC specs here).
+3. **Asynchronous Beckn callbacks:** Live ONDC BPPs return a synchronous `ACK`/`NACK` to `search`/`select`/`init`/`confirm` and POST the `on_*` payload asynchronously to the BAP's `bap_uri` (via a background worker/queue), instead of returning `on_*` inline.
+4. **Order persistence, Haan gate, and post-fulfillment flows:** A real `confirm` would create a `PENDING` order; as with storefront orders, the maker then asks to accept it, hears the summary, and approves with a spoken `HAAN` before the piece moves to `SOLD`. Live participation also requires Issue & Grievance Management (IGM) and Reconciliation & Settlement Framework (RSF) endpoints (`[UNVERIFIED]`: exact IGM/RSF schema versions not verified here).

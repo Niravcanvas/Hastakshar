@@ -1,4 +1,4 @@
-# CDN and Edge Caching (Cloudflare R2 + Cache Rules)
+# CDN and edge caching (Cloudflare R2 + Cache Rules)
 
 Static repository assets (`apps/web/public/`) are content-hashed into `apps/web/src/lib/asset-manifest.json` and served from a dedicated public Cloudflare R2 bucket when `NEXT_PUBLIC_ASSET_BASE_URL` is set. Artisan media stays in the existing private S3/R2 bucket and must never be made public.
 

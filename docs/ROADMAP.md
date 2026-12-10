@@ -29,9 +29,7 @@ The orders, inquiries, admin, checkout and SMS code routes are built, and the we
 
 `[x]` done and verified · `[~]` in progress · `[ ]` not started · **H** needs a human · **K** needs a real key or account
 
----
-
-## M0 · Foundation — done
+## M0 · Foundation (done)
 
 - [x] Product context, decisions D-01…D-14, survey, market research
 - [x] Brand "five threads", Figma file (research, architecture, flows, design system, logo, screens)

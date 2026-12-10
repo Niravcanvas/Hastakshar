@@ -1,4 +1,4 @@
-# OTP Delivery
+# OTP delivery
 
 Hastakshar generates its own 6-digit verification code (`app/services/otp/codes.py`), binds it to `challenge_id` via HMAC-SHA256 (`JWT_SECRET`), and delivers that code through an `OTPProvider` selected by `OTP_PROVIDER`.
 
@@ -35,7 +35,7 @@ Missing `MSG91_AUTH_KEY` or `MSG91_TEMPLATE_ID` raises `OTPUnavailable` (HTTP `5
 
 > **Unverified provider detail:** `MSG91OTP` sends the code in recipient field `var1` (`##var1##` placeholder). If your DLT/MSG91 template uses a different variable name (such as `OTP`), update the recipient payload key to match your approved template.
 
-## Indian SMS & DLT Registration
+## Indian SMS and DLT registration
 
 Sending domestic transactional/OTP SMS to Indian (`+91`) numbers requires TRAI **DLT (Distributed Ledger Technology)** registration before carriers will deliver messages:
 1. Register your **Entity (Principal Entity ID)** on an Indian telecom DLT portal (e.g., Jio, Airtel, Vodafone Idea, BSNL).
@@ -43,9 +43,9 @@ Sending domestic transactional/OTP SMS to Indian (`+91`) numbers requires TRAI *
 3. Register and get approval for the exact **OTP message template** (with variable placeholders for the code).
 4. Map the approved Entity ID, Sender ID, and Template ID in your SMS provider (MSG91 or Twilio India DLT settings).
 
-> **Note:** Exact DLT parameter names in Twilio's Messages API (if using Twilio for domestic Indian routes rather than international routes) are not wired here; verify Twilio's current India DLT requirements before using Twilio for `+91` domestic delivery.
+> **Note:** Exact DLT parameter names in Twilio's Messages API (if using Twilio for domestic Indian routes instead of international routes) are not wired here; verify Twilio's current India DLT requirements before using Twilio for `+91` domestic delivery.
 
-## Privacy & Logging
+## Privacy and logging
 
 - `TwilioOTP`, `MSG91OTP`, and `DemoModeOTP` never log the OTP code or the full phone number.
 - Structured service logs (`app.services._http.log_service_call`) record only `provider`, `step`, `latency_ms`, `ok`, `status_code`, and `attempt`.

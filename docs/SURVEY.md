@@ -58,7 +58,7 @@ These are the ones a judge can hit in a live demo. File references are to the ol
 - `main.py` holds every route; `db.py` holds every query. No tests anywhere.
 - Everything lives under `rnd/` while the root has workspace files pointing at it, so "what is the product" is unclear.
 - Docs describe four different architectures across eight files.
-- Git author is a single handle for all 84 commits; history mixes experiments and polish commits. No secrets found in history (only a truncated Groq key prefix in a doc) — a clean-history repo is a tidiness choice, not a security necessity.
+- Git author is a single handle for all 84 commits; history mixes experiments and polish commits. No secrets were found in history (only a truncated Groq key prefix in a doc); a clean-history repo is a tidiness choice, not a security necessity.
 
 ## 6. What the survey implies
 

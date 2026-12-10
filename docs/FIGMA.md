@@ -1,4 +1,4 @@
-# Figma — HS-Dev
+# Figma: HS-Dev
 
 https://www.figma.com/design/ROjqKIMjEyHnf4N363GSx2/HS-Dev · file key `ROjqKIMjEyHnf4N363GSx2`
 

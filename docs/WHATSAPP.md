@@ -1,4 +1,4 @@
-# WhatsApp Cloud API Setup & Webhook Behaviour
+# WhatsApp Cloud API setup and webhook behaviour
 
 > **Test status:** Nothing in this integration has been run against live Meta servers. All tests use `httpx.MockTransport` against Meta Cloud API v21.0 payloads. Items marked `[UNVERIFIED]` reflect Meta Developer Console UI steps or live Graph API edge cases not verified against a live Meta Business account here.
 
@@ -28,7 +28,7 @@ All four variables live in `.env` (empty by default in `.env.example`). If any v
      - **Verify token:** the value of `WHATSAPP_VERIFY_TOKEN`
    - Click **Verify and Save** (triggers `GET /webhooks/whatsapp`), then subscribe to the **`messages`** webhook field.
 
-## Runtime behaviour & guardrails
+## Runtime behaviour and guardrails
 
 - **Onboarded artisans only:** Incoming sender phone numbers are normalized to E.164 (`+<digits>`) and matched against `artisans.phone`. Unknown or non-onboarded senders receive one rate-limited reply (`1` per `600s` per hashed phone) asking them to sign up on the web app; no artisan row is created and no LLM/STT/TTS model is called.
 - **Idempotency under redelivery:** `whatsapp_inbound_messages` claims each `message_id` atomically (`INSERT ... ON CONFLICT DO NOTHING`) before processing, including concurrent webhook deliveries.
