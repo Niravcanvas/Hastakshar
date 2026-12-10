@@ -80,6 +80,8 @@ services:
       S3_ENDPOINT: http://storage:9000
     ports:
       - "8000:8000"
+    volumes:
+      - ./keys:/app/keys:ro
     depends_on:
       db:
         condition: service_healthy
