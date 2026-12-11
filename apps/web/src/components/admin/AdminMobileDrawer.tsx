@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
+import { AdminAccountFooter } from "./AdminAccountFooter";
 import { AdminNav } from "./AdminNav";
 
 export function AdminMobileDrawer() {
@@ -63,9 +64,7 @@ export function AdminMobileDrawer() {
           <div className="flex-1 overflow-y-auto px-3 py-4">
             <AdminNav onNavigate={closeDrawer} />
           </div>
-          <div className="border-t border-neutral-line px-5 py-4 text-[13px] text-neutral-muted">
-            Admin console
-          </div>
+          <AdminAccountFooter onNavigate={closeDrawer} />
         </div>
       </dialog>
     </>

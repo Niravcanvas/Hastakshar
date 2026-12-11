@@ -100,6 +100,17 @@ def _configure_razorpay(
                     "body": body,
                 }
             )
+        if str(request.url).endswith("/refund"):
+            return httpx.Response(
+                200,
+                json={
+                    "id": f"rfnd_RzpTest{counter['n']:03d}",
+                    "entity": "refund",
+                    "amount": body["amount"],
+                    "currency": "INR",
+                    "status": "processed",
+                },
+            )
         return httpx.Response(
             200,
             json={
@@ -803,3 +814,75 @@ async def test_order_accept_executor_refuses_missing_haan_or_hash_mismatch(
         await executor.execute_proposal(ctx, prop)
     assert api_harness.db.orders[order_id]["status"] == "PENDING"
     assert api_harness.db.pieces[piece["id"]]["stage"] == "PUBLISHED"
+
+
+def test_decline_paid_order_triggers_razorpay_refund_and_marks_refunded(
+    api_harness: ApiHarness,
+) -> None:
+    artisan, token = seed_artisan_with_session(api_harness.db, phone="+919800003007")
+    piece = _seed_published_piece(api_harness, artisan["id"], price_inr=Decimal("2500.00"))
+    captured: list[dict[str, Any]] = []
+    _configure_razorpay(api_harness, captured_requests=captured)
+
+    checkout_resp = api_harness.client.post(
+        "/api/v1/public/checkout",
+        json={
+            "piece_id": str(piece["id"]),
+            "buyer_name": "Ananya",
+            "buyer_contact": "+919811112222",
+        },
+    )
+    assert checkout_resp.status_code == 201
+    rzp_order_id = checkout_resp.json()["razorpay_order_id"]
+    rzp_payment_id = "pay_DeclineTest001"
+    sig = _sign_checkout(rzp_order_id, rzp_payment_id, api_harness.settings.razorpay_key_secret)
+
+    verify_resp = api_harness.client.post(
+        "/api/v1/public/checkout/verify",
+        json={
+            "razorpay_order_id": rzp_order_id,
+            "razorpay_payment_id": rzp_payment_id,
+            "razorpay_signature": sig,
+        },
+    )
+    assert verify_resp.status_code == 200
+    order_id = verify_resp.json()["order_id"]
+
+    decline_resp = api_harness.client.post(
+        f"/api/v1/orders/{order_id}/decline",
+        headers={"Authorization": f"Bearer {token}", "Idempotency-Key": "decline-1"},
+        json={"reason": "Loom yarn out of stock"},
+    )
+    assert decline_resp.status_code == 200
+    body = decline_resp.json()
+    assert body["status"] == "DECLINED"
+    assert body["razorpay_refund_id"] is not None
+    assert body["decline_reason"] == "Loom yarn out of stock"
+
+    # Refund was called on Razorpay with exact paise amount
+    refund_suffix = f"/v1/payments/{rzp_payment_id}/refund"
+    refund_calls = [req for req in captured if req["url"].endswith(refund_suffix)]
+    assert len(refund_calls) == 1
+    assert refund_calls[0]["body"]["amount"] == 250000
+
+    # Linked checkout_orders row is marked REFUNDED
+    checkout_row = next(iter(api_harness.db.checkout_orders.values()))
+    assert checkout_row["status"] == "REFUNDED"
+
+    # Idempotent replay returns same response without issuing a second refund
+    replay_resp = api_harness.client.post(
+        f"/api/v1/orders/{order_id}/decline",
+        headers={"Authorization": f"Bearer {token}", "Idempotency-Key": "decline-1"},
+        json={"reason": "Loom yarn out of stock"},
+    )
+    assert replay_resp.status_code == 200
+    assert replay_resp.json() == body
+    assert len([req for req in captured if "/refund" in req["url"]]) == 1
+
+    # Cannot decline again once DECLINED
+    second_decline = api_harness.client.post(
+        f"/api/v1/orders/{order_id}/decline",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"reason": "Duplicate"},
+    )
+    assert second_decline.status_code == 409

@@ -788,3 +788,51 @@ def test_whatsapp_unheard_proposal_rule_both_ways_and_failed_send_not_delivered(
     assert len(api_harness.db.approvals) == 2
     assert api_harness.db.approvals[1]["decision"] == "NA"
     assert api_harness.db.approvals[1]["channel"] == "whatsapp"
+
+
+def test_whatsapp_failed_turn_releases_claim_for_retry(api_harness: ApiHarness) -> None:
+    artisan, _ = seed_artisan_with_session(
+        api_harness.db,
+        phone="+919877770019",
+        name_en="Geeta",
+        craft="Jamdani",
+        locale="hi-IN",
+    )
+    send_state = {"fail": True}
+    sent_messages: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and str(request.url).endswith(f"/{PHONE_NUMBER_ID}/messages"):
+            if send_state["fail"]:
+                return httpx.Response(503, json={"error": "meta unavailable"})
+            body = json.loads(request.content.decode("utf-8"))
+            sent_messages.append(body)
+            return httpx.Response(
+                200,
+                json={"messages": [{"id": f"wamid.retry.{len(sent_messages)}"}]},
+            )
+        return httpx.Response(404)
+
+    _configure_whatsapp(
+        api_harness,
+        handler=handler,
+        llm=FakeLLM(json_responses=[{"intent": "chat"}, {"intent": "chat"}]),
+        agents=AgentRegistry(),
+    )
+
+    payload = _text_webhook_payload(
+        from_phone=artisan["phone"],
+        message_id="wamid.retry.msg.1",
+        text="नमस्ते",
+    )
+
+    first = _post_signed(api_harness, payload)
+    assert first.status_code == 503
+    assert "wamid.retry.msg.1" not in api_harness.db.whatsapp_inbound_messages
+
+    send_state["fail"] = False
+    retry = _post_signed(api_harness, payload)
+    assert retry.status_code == 200
+    assert retry.json()["processed"] == 1
+    assert retry.json()["duplicates"] == 0
+    assert len(sent_messages) == 1

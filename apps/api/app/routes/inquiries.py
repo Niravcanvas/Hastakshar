@@ -8,8 +8,8 @@ from fastapi import APIRouter, Header, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, field_validator
 
-from app.agents.base import sanitize_json_value
-from app.db.repos import artisans, inquiries, orders
+from app.agents.base import ProposalView, sanitize_json_value
+from app.db.repos import approvals, artisans, inquiries, orders, pieces, proposals
 from app.deps import (
     ArtisanDep,
     ConnDep,
@@ -26,7 +26,10 @@ from app.deps import (
     tx_context,
     write_idempotent_json,
 )
-from app.domain.approval import payload_hash
+from app.domain.approval import Approval as DomainApproval
+from app.domain.approval import Decision, can_execute, payload_hash
+from app.domain.approval import Proposal as DomainProposal
+from app.domain.capacity import counter_offer as compute_counter_offer
 from app.domain.capacity import days_needed, free_capacity
 from app.domain.pricing import is_above_floor, min_unit_price
 from app.routes.story import _fetch_published_piece
@@ -334,3 +337,143 @@ def get_inquiry(
     if row is None:
         raise api_error(status.HTTP_404_NOT_FOUND, "not_found", "Inquiry not found")
     return _serialize_inquiry(row)
+
+
+@router.post("/{inquiry_id}/counter-offer", response_model=ProposalView)
+def propose_inquiry_counter_offer(
+    inquiry_id: UUID,
+    artisan: ArtisanDep,
+    conn_factory: ConnFactoryDep,
+) -> ProposalView:
+    """Build a floor- and capacity-checked counter-offer proposal awaiting HAAN approval."""
+    with conn_factory() as conn:
+        with tx_context(conn):
+            row = inquiries.get(conn, artisan.id, inquiry_id)
+            if row is None:
+                raise api_error(status.HTTP_404_NOT_FOUND, "not_found", "Inquiry not found")
+            if str(row["status"]) not in {"PENDING", "COUNTER_PROPOSED"}:
+                raise api_error(
+                    status.HTTP_409_CONFLICT,
+                    "conflict",
+                    f"Cannot counter-offer inquiry in status {row['status']}",
+                )
+
+            piece_id = UUID(str(row["piece_id"]))
+            piece = pieces.get(conn, artisan.id, piece_id)
+            if piece is None:
+                raise api_error(status.HTTP_404_NOT_FOUND, "not_found", "Piece not found")
+
+            raw_floor = piece.get("cost_floor_inr")
+            floor = Decimal(str(raw_floor)) if raw_floor is not None else Decimal("0")
+            artisan_row = artisans.get(conn, artisan.id)
+            looms = max(1, int((artisan_row or {}).get("looms") or 1))
+            days_per_piece = max(1, int((artisan_row or {}).get("days_per_piece_default") or 5))
+            committed = len(orders.list_for_artisan(conn, artisan.id, status="ACCEPTED"))
+
+            offer = compute_counter_offer(
+                qty=int(row["qty"]),
+                offered_unit_price=Decimal(str(row["offered_price_inr"])),
+                requested_days=int(row["requested_days"]),
+                floor=floor,
+                looms=looms,
+                days_per_piece=days_per_piece,
+                committed_pieces=committed,
+            )
+
+            existing = proposals.get_pending(conn, artisan.id)
+            if existing is not None:
+                existing_payload = existing.get("payload") or {}
+                if (
+                    existing.get("kind") == "counter_offer"
+                    and str(existing_payload.get("inquiry_id") or "") == str(inquiry_id)
+                ):
+                    return ProposalView.from_row(existing)
+                raise api_error(
+                    status.HTTP_409_CONFLICT,
+                    "proposal_pending",
+                    "Another pending proposal already exists; decide it first",
+                )
+
+            payload: dict[str, Any] = {
+                "inquiry_id": str(inquiry_id),
+                "piece_id": str(piece_id),
+                "qty": offer.qty,
+                "unit_price_inr": decimal_str(offer.unit_price) or "0",
+                "days": offer.days,
+                "reasons": list(offer.reasons),
+                "as_asked": offer.as_asked,
+            }
+            if raw_floor is not None:
+                payload["bulk_floor_inr"] = decimal_str(min_unit_price(floor, bulk=True)) or "0"
+            p_hash = payload_hash(payload)
+            spoken_summary = (
+                f"Bulk counter-offer: {offer.qty} pieces at ₹{payload['unit_price_inr']} each "
+                f"in {offer.days} days. Send this reply, haan?"
+            )
+            prop = proposals.create_pending(
+                conn,
+                artisan.id,
+                piece_id=piece_id,
+                inquiry_id=inquiry_id,
+                kind="counter_offer",
+                payload=payload,
+                payload_hash=p_hash,
+                spoken_summary=spoken_summary,
+            )
+            return ProposalView.from_row(prop)
+
+
+@router.post("/{inquiry_id}/send-counter-offer", response_model=InquiryOut)
+def send_inquiry_counter_offer(
+    inquiry_id: UUID,
+    artisan: ArtisanDep,
+    conn_factory: ConnFactoryDep,
+) -> InquiryOut:
+    """Persist and send an approved counter_offer proposal for the inquiry."""
+    with conn_factory() as conn:
+        with tx_context(conn):
+            row = inquiries.get(conn, artisan.id, inquiry_id)
+            if row is None:
+                raise api_error(status.HTTP_404_NOT_FOUND, "not_found", "Inquiry not found")
+
+            approved_prop = proposals.find_approved_counter_offer(conn, artisan.id, inquiry_id)
+            if approved_prop is None:
+                raise api_error(
+                    status.HTTP_409_CONFLICT,
+                    "conflict",
+                    "Sending a counter-offer requires an approved counter_offer proposal",
+                )
+
+            payload = approved_prop.get("payload") or {}
+            app_rows = approvals.list_for_proposal(conn, artisan.id, UUID(str(approved_prop["id"])))
+            matching_haan = next(
+                (
+                    app
+                    for app in app_rows
+                    if app.get("decision") == Decision.HAAN.value
+                    and app.get("payload_hash") == approved_prop.get("payload_hash")
+                ),
+                None,
+            )
+            if matching_haan is None or not can_execute(
+                DomainProposal(
+                    status=str(approved_prop["status"]),
+                    payload_hash=str(approved_prop["payload_hash"]),
+                ),
+                DomainApproval(
+                    decision=Decision.HAAN,
+                    payload_hash=str(matching_haan["payload_hash"]),
+                ),
+                payload,
+            ):
+                raise api_error(
+                    status.HTTP_409_CONFLICT,
+                    "conflict",
+                    "Counter-offer failed HAAN approval verification",
+                )
+
+            inquiries.set_counter_offer(conn, artisan.id, inquiry_id, dict(payload))
+            updated = inquiries.set_status(conn, artisan.id, inquiry_id, "COUNTER_PROPOSED")
+            if updated is None:
+                raise api_error(status.HTTP_404_NOT_FOUND, "not_found", "Inquiry not found")
+            return _serialize_inquiry(updated)

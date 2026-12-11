@@ -275,6 +275,12 @@ def test_all_scoped_repo_functions_filter_by_artisan_id_and_parameterize() -> No
     )
     record_call(
         proposals,
+        "find_approved_counter_offer",
+        conn,
+        lambda: proposals.find_approved_counter_offer(conn, aid, inq_id),
+    )
+    record_call(
+        proposals,
         "mark_decided",
         conn,
         lambda: proposals.mark_decided(conn, aid, prop_id, "approved"),
@@ -366,6 +372,23 @@ def test_all_scoped_repo_functions_filter_by_artisan_id_and_parameterize() -> No
     )
     assert "FOR UPDATE" in order_conn.calls[0][0].upper()
 
+    decline_conn = _FakeConn(
+        queued_rows=[{"status": "PENDING"}, {"id": ord_id, "status": "DECLINED"}]
+    )
+    record_call(
+        orders,
+        "decline",
+        decline_conn,
+        lambda: orders.decline(
+            decline_conn,
+            aid,
+            ord_id,
+            reason="SENTINEL_REASON",
+            razorpay_refund_id="rfnd_test_1",
+        ),
+    )
+    assert "FOR UPDATE" in decline_conn.calls[0][0].upper()
+
     from decimal import Decimal
 
     chk_id = uuid4()
@@ -401,6 +424,12 @@ def test_all_scoped_repo_functions_filter_by_artisan_id_and_parameterize() -> No
             razorpay_payment_id="pay_test_chk_1",
             order_id=ord_id,
         ),
+    )
+    record_call(
+        checkouts,
+        "mark_refunded",
+        conn,
+        lambda: checkouts.mark_refunded(conn, aid, ord_id),
     )
 
     record_call(

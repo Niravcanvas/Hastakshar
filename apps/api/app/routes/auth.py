@@ -239,6 +239,38 @@ async def verify_otp(
     )
 
 
+@router.post("/demo-login", response_model=OtpVerifyResponse)
+def demo_login(
+    body: OtpRequestBody,
+    conn_factory: ConnFactoryDep,
+    settings: SettingsDep,
+) -> OtpVerifyResponse:
+    """Issue a session token directly when DEMO_MODE=true in non-production."""
+    if settings.app_env.strip().lower() == "production" or not settings.demo_mode:
+        raise api_error(status.HTTP_404_NOT_FOUND, "not_found", "Not found")
+
+    phone = body.phone
+    session_expires = datetime.now(UTC) + timedelta(seconds=settings.session_ttl_seconds)
+    raw_token = secrets.token_urlsafe(32)
+
+    with conn_factory() as conn:
+        with tx_context(conn):
+            artisan_row, is_new = artisans.create_if_absent(conn, phone)
+            auth_sessions.create(
+                conn,
+                artisan_row["id"],
+                token_hash=hash_token(raw_token),
+                expires_at=session_expires,
+            )
+
+    return OtpVerifyResponse(
+        session_token=raw_token,
+        expires_at=to_utc_iso(session_expires),
+        artisan=serialize_artisan(artisan_row),
+        is_new=is_new,
+    )
+
+
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(
     artisan: ArtisanDep,

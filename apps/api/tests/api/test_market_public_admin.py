@@ -195,9 +195,14 @@ def test_public_pieces_and_story_require_published_and_provenance(
     assert items[0]["cluster"] == "Dhaniakhali"
     assert items[0]["maker"]["name_en"] == "Lakshmi Devi"
     assert "phone" not in items[0]["maker"]
+    assert items[0]["cost_floor_inr"] is None
+    assert items[0]["market_band"] is None
 
     assert api_harness.client.get(f"/api/v1/public/pieces/{draft_id}").status_code == 404
-    assert api_harness.client.get(f"/api/v1/public/pieces/{pub_id}").status_code == 200
+    pub_detail = api_harness.client.get(f"/api/v1/public/pieces/{pub_id}")
+    assert pub_detail.status_code == 200
+    assert pub_detail.json()["cost_floor_inr"] is None
+    assert pub_detail.json()["market_band"] is None
 
     # Story returns 404 until provenance exists
     assert api_harness.client.get(f"/api/v1/public/story/{pub_id}").status_code == 404
@@ -230,6 +235,8 @@ def test_public_pieces_and_story_require_published_and_provenance(
     story_data = story.json()
     assert story_data["provenance"]["verified"] is True
     assert story_data["provenance"]["key_id"] == kid
+    assert story_data["piece"]["cost_floor_inr"] is None
+    assert story_data["piece"]["market_band"] is None
 
     # A sold piece keeps its story for the buyer who scans the card, but leaves the shop.
     api_harness.db.pieces[pub_id]["stage"] = "SOLD"

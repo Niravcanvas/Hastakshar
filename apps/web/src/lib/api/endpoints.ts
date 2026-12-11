@@ -84,6 +84,16 @@ export function verifyOtp(challengeId: string, code: string): Promise<OtpVerifyR
   });
 }
 
+export function demoLogin(phone: string): Promise<OtpVerifyResponse> {
+  return request("/auth/demo-login", {
+    method: "POST",
+    auth: false,
+    skipAuthRedirect: true,
+    body: { phone },
+    schema: OtpVerifyResponseSchema,
+  });
+}
+
 export function logout(): Promise<void> {
   return request<void>("/auth/logout", {
     method: "POST",

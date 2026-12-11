@@ -26,6 +26,17 @@ class RazorpayOrder:
     key_id: str
 
 
+@dataclass(frozen=True, slots=True)
+class RazorpayRefund:
+    """Test-mode Razorpay refund returned by POST /v1/payments/{id}/refund."""
+
+    id: str
+    payment_id: str
+    amount_paise: int
+    currency: str
+    status: str
+
+
 def validate_razorpay_keys(
     settings: Settings,
     *,
@@ -167,4 +178,64 @@ class RazorpayClient:
             amount_paise=amount_paise,
             currency=currency,
             key_id=self._key_id,
+        )
+
+    async def refund_payment(
+        self,
+        *,
+        payment_id: str,
+        amount_paise: int,
+        notes: dict[str, str] | None = None,
+    ) -> RazorpayRefund:
+        """Issue a full refund for a captured Razorpay payment."""
+        clean_payment_id = payment_id.strip()
+        if not clean_payment_id:
+            raise ValueError("payment_id must be non-empty")
+        if isinstance(amount_paise, bool) or not isinstance(amount_paise, int) or amount_paise <= 0:
+            raise ValueError("amount_paise must be a positive integer")
+
+        token = base64.b64encode(f"{self._key_id}:{self._key_secret}".encode()).decode(
+            "ascii"
+        )
+        payload: dict[str, Any] = {"amount": amount_paise}
+        if notes:
+            payload["notes"] = notes
+
+        response = await post_with_retries(
+            url=f"{self._base_url}/v1/payments/{clean_payment_id}/refund",
+            provider="razorpay",
+            step="razorpay.payments.refund",
+            error_cls=PaymentUnavailable,
+            client=self._client,
+            headers={
+                "Authorization": f"Basic {token}",
+                "Content-Type": "application/json",
+            },
+            json_body=payload,
+        )
+        try:
+            data = response.json()
+        except Exception as exc:
+            raise PaymentUnavailable("Razorpay returned invalid refund JSON") from exc
+
+        if not isinstance(data, dict):
+            raise PaymentUnavailable("Razorpay returned unexpected refund payload")
+
+        refund_id = str(data.get("id") or "").strip()
+        resp_amount = data.get("amount")
+        resp_currency = str(data.get("currency") or "INR").strip().upper()
+        resp_status = str(data.get("status") or "processed").strip()
+        if (
+            not refund_id
+            or isinstance(resp_amount, bool)
+            or resp_amount != amount_paise
+        ):
+            raise PaymentUnavailable("Razorpay refund response did not match requested terms")
+
+        return RazorpayRefund(
+            id=refund_id,
+            payment_id=clean_payment_id,
+            amount_paise=amount_paise,
+            currency=resp_currency,
+            status=resp_status,
         )

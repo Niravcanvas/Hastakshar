@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 from datetime import UTC, datetime
@@ -47,6 +48,45 @@ router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 _CAPTURED_EVENTS = frozenset({"payment.captured", "order.paid"})
 _UNKNOWN_SENDER_REPLY_LIMIT = 1
 _UNKNOWN_SENDER_REPLY_WINDOW_SECONDS = 600
+_WHATSAPP_TURN_MAX_ATTEMPTS = 2
+_WHATSAPP_RETRY_DELAY_SECONDS = 0.05
+
+
+async def _run_turn_with_retry(
+    turn_deps: TurnDeps,
+    artisan_model: CurrentArtisan,
+    turn_input: TurnInput,
+) -> TurnResult:
+    for attempt in range(1, _WHATSAPP_TURN_MAX_ATTEMPTS + 1):
+        try:
+            return await handle_turn(turn_deps, artisan_model, turn_input)
+        except UpstreamUnavailableError:
+            if attempt >= _WHATSAPP_TURN_MAX_ATTEMPTS:
+                raise
+            await asyncio.sleep(_WHATSAPP_RETRY_DELAY_SECONDS * attempt)
+    raise AssertionError("unreachable")
+
+
+async def _send_whatsapp_text_with_retry(
+    wa_client: Any,
+    *,
+    to_phone: str,
+    body: str,
+) -> str | None:
+    for attempt in range(1, _WHATSAPP_TURN_MAX_ATTEMPTS + 1):
+        try:
+            return await wa_client.send_text(to_phone=to_phone, body=body)
+        except WhatsAppUnavailable:
+            if attempt >= _WHATSAPP_TURN_MAX_ATTEMPTS:
+                raise
+            await asyncio.sleep(_WHATSAPP_RETRY_DELAY_SECONDS * attempt)
+    raise AssertionError("unreachable")
+
+
+def _release_inbound_claim(conn_factory: Any, message_id: str) -> None:
+    with open_conn(conn_factory) as conn:
+        with tx_context(conn):
+            whatsapp.release_inbound_message(conn, message_id)
 
 
 def _extract_inbound_messages(payload: dict[str, Any]) -> list[dict[str, Any]]:
@@ -280,7 +320,7 @@ async def whatsapp_webhook(
             continue
 
         try:
-            result = await handle_turn(turn_deps, artisan_model, turn_input)
+            result = await _run_turn_with_retry(turn_deps, artisan_model, turn_input)
         except TurnValidationError as exc:
             raise api_error(
                 status.HTTP_422_UNPROCESSABLE_ENTITY, "validation_error", str(exc)
@@ -292,6 +332,7 @@ async def whatsapp_webhook(
         except ProposalConflictError as exc:
             raise api_error(status.HTTP_409_CONFLICT, "conflict", str(exc)) from exc
         except UpstreamUnavailableError as exc:
+            _release_inbound_claim(conn_factory, message_id)
             raise api_error(
                 status.HTTP_503_SERVICE_UNAVAILABLE, "upstream_unavailable", str(exc)
             ) from exc
@@ -300,8 +341,11 @@ async def whatsapp_webhook(
         sent_msg_id: str | None = None
         if outbound_text:
             try:
-                sent_msg_id = await wa_client.send_text(to_phone=phone, body=outbound_text)
+                sent_msg_id = await _send_whatsapp_text_with_retry(
+                    wa_client, to_phone=phone, body=outbound_text
+                )
             except WhatsAppUnavailable as exc:
+                _release_inbound_claim(conn_factory, message_id)
                 raise api_error(
                     status.HTTP_503_SERVICE_UNAVAILABLE,
                     "upstream_unavailable",

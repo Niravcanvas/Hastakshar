@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { BrandMark } from "@/components/BrandMark";
+import { AdminAccountFooter } from "@/components/admin/AdminAccountFooter";
 import { AdminMobileDrawer } from "@/components/admin/AdminMobileDrawer";
 import { AdminNav } from "@/components/admin/AdminNav";
 
@@ -25,6 +26,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         <div className="flex-1 overflow-y-auto px-3 pb-6">
           <AdminNav />
         </div>
+
+        <AdminAccountFooter />
       </aside>
 
       <div className="flex flex-col min-h-dvh min-w-0">
@@ -39,7 +42,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
               <span>hastakshar</span>
             </Link>
           </div>
-          <span className="text-[12px] font-medium text-neutral-muted">Admin</span>
+          <AdminAccountFooter variant="header" />
         </header>
 
         <main id="main-content" tabIndex={-1} className="flex-1 pb-safe outline-none">

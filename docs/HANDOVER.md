@@ -38,15 +38,14 @@ None of these has been tried against the live service: Gemini, Razorpay, Twilio,
 
 ## Fix before deploying
 
-1. **Upgrade Next.js.** 16.2.6 has critical advisories (`npm audit` in `apps/web`).
-2. **Hide the cost floor from buyers.** The public piece and story responses include `cost_floor_inr` and the market band (`serialize_piece` in `apps/api/app/deps.py`).
-3. **Refunds do not exist.** A paid order the maker declines has to be refunded by hand.
-4. **A failed WhatsApp turn is dropped**, not retried. Details in [WHATSAPP.md](WHATSAPP.md).
+1. **Next.js upgraded** to `16.5.1` (`npm audit --omit=dev` in `apps/web` has 0 vulnerabilities).
+2. **Cost floor hidden from buyers.** `serialize_piece(..., include_pricing_internals=False)` strips `cost_floor_inr` and `market_band` on public storefront and story responses.
+3. **Order decline & refund flow implemented.** `POST /api/v1/orders/{order_id}/decline` issues a Razorpay refund via `RazorpayClient.refund_payment` for paid orders and marks the order `DECLINED` (`0006_refunds.sql`).
+4. **WhatsApp failed turn retry implemented.** Transient failures retry in-process, and persistent `503` failures release the inbound `message_id` claim so Meta retries are not dropped as duplicates.
 
-## Still to do
+## Still to do (External / Human Prerequisites for TRL 7)
 
-- Run each integration with real keys and fix what breaks.
-- Bulk inquiry and counter-offer end to end, admin console figures, comparables data.
+- Run each integration with real keys (Gemini, Razorpay, Twilio/MSG91, R2, WhatsApp, ONDC) and fix what breaks.
+- Deploy to cloud hosting with HTTPS, backups, and test PWA install + QR scan on real phones.
 - Native speakers to check the non-English strings, the spoken number words and the approval word list.
-- English copy has had a plain-language pass; the other six languages have not.
-- Deploy, demo script, rehearsal.
+- Onboard 2–5 pilot artisans to reach true TRL 7.

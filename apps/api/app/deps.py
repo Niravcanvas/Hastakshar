@@ -237,7 +237,11 @@ def _serialize_market_band(raw: Any) -> MarketBandOut | None:
     )
 
 
-def serialize_piece(row: Mapping[str, Any]) -> PieceOut:
+def serialize_piece(
+    row: Mapping[str, Any],
+    *,
+    include_pricing_internals: bool = True,
+) -> PieceOut:
     """Convert a piece DB row into the API.md Piece payload."""
     photos_out = [
         PhotoOut(
@@ -265,8 +269,14 @@ def serialize_piece(row: Mapping[str, Any]) -> PieceOut:
         story_native=row.get("story_native"),
         story_en=row.get("story_en"),
         craft_terms=[str(t) for t in (row.get("craft_terms") or [])],
-        cost_floor_inr=decimal_str(row.get("cost_floor_inr")),
-        market_band=_serialize_market_band(row.get("market_band")),
+        cost_floor_inr=(
+            decimal_str(row.get("cost_floor_inr")) if include_pricing_internals else None
+        ),
+        market_band=(
+            _serialize_market_band(row.get("market_band"))
+            if include_pricing_internals
+            else None
+        ),
         price_inr=decimal_str(row.get("price_inr")),
         created_at=_format_timestamp(row["created_at"]),
         updated_at=_format_timestamp(row["updated_at"]),

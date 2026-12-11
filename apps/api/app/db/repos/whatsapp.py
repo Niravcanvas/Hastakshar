@@ -27,6 +27,23 @@ def claim_inbound_message(
     return row is not None
 
 
+def release_inbound_message(
+    conn: psycopg.Connection[dict[str, Any]],
+    message_id: str,
+) -> None:
+    """Release an inbound message claim so a failed turn can be retried by Meta."""
+    clean_id = message_id.strip()
+    if not clean_id:
+        return
+    conn.execute(
+        """
+        DELETE FROM whatsapp_inbound_messages
+        WHERE message_id = %s
+        """,
+        (clean_id,),
+    )
+
+
 def is_proposal_delivered(
     conn: psycopg.Connection[dict[str, Any]],
     artisan_id: UUID,

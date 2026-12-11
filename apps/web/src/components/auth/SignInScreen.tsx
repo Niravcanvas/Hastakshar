@@ -7,7 +7,7 @@ import { ArrowRight, CircleAlert, Globe, Info } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { Button } from "@/components/Button";
 import { LanguagePicker } from "@/components/artisan/LanguagePicker";
-import { ApiError, requestOtp, updateMe, verifyOtp } from "@/lib/api";
+import { ApiError, demoLogin, requestOtp, updateMe, verifyOtp } from "@/lib/api";
 import {
   getChromeStrings,
   getLanguageOption,
@@ -59,17 +59,51 @@ function subscribeStorage(callback: () => void): () => void {
   return () => window.removeEventListener("storage", onStorage);
 }
 
+const QUICK_DEMO_ACCOUNTS = [
+  { label: "Admin (Meera Devi)", phone: "+910000000001", dest: "/admin" },
+  { label: "Meera Devi · Ikat (Odisha)", phone: "+910000000001", dest: "/talk" },
+  { label: "Rafiq Ansari · Paithani", phone: "+910000000002", dest: "/talk" },
+  { label: "Kamla Devi · Banarasi", phone: "+910000000003", dest: "/talk" },
+  { label: "Ismail Khatri · Ajrakh", phone: "+910000000004", dest: "/talk" },
+  { label: "Ananya Das · Bengal", phone: "+910000000005", dest: "/talk" },
+  { label: "Ramesh Kumhar · Jaipur", phone: "+910000000006", dest: "/talk" },
+] as const;
+
 export function SignInScreen() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const localeParam = searchParams.get("locale");
   const nextPath = sanitizeNextPath(searchParams.get("next"));
+  const autoPhoneParam = searchParams.get("auto_phone");
 
   useEffect(() => {
+    if (autoPhoneParam) {
+      const normalized = normalizeIndianPhone(autoPhoneParam);
+      if (normalized) {
+        let cancelled = false;
+        void demoLogin(normalized)
+          .then((res) => {
+            if (cancelled) return;
+            setSessionToken(res.session_token, res.expires_at);
+            if (res.artisan.locale) {
+              setStoredLocale(normalizeLocale(res.artisan.locale));
+            }
+            const dest =
+              nextPath ?? (res.artisan.onboarded ? "/talk" : "/onboarding");
+            router.replace(dest);
+          })
+          .catch(() => {
+            // Fall back to manual OTP form if demo-login is unavailable.
+          });
+        return () => {
+          cancelled = true;
+        };
+      }
+    }
     if (hasSession()) {
       router.replace(nextPath ?? "/talk");
     }
-  }, [nextPath, router]);
+  }, [autoPhoneParam, nextPath, router]);
   const explicitNext = sanitizeNextPath(searchParams.get("next"));
 
   const isClient = useSyncExternalStore(
@@ -257,6 +291,23 @@ export function SignInScreen() {
     }
   }
 
+  async function handleQuickLogin(phone: string, dest: string) {
+    setErrorMessage(null);
+    setSubmitting(true);
+    try {
+      const res = await demoLogin(phone);
+      setSessionToken(res.session_token, res.expires_at);
+      if (res.artisan.locale) {
+        setStoredLocale(normalizeLocale(res.artisan.locale));
+      }
+      router.replace(dest);
+    } catch (err) {
+      setErrorMessage(formatApiError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   if (!isClient) {
     return (
       <div className="min-h-dvh flex items-center justify-center bg-neutral-canvas text-neutral-muted text-base">
@@ -436,6 +487,26 @@ export function SignInScreen() {
             </div>
           </form>
         )}
+
+        <section aria-label="Quick demo sign-in" className="pt-4 border-t border-neutral-line space-y-2.5">
+          <p className="text-xs font-medium text-neutral-muted uppercase tracking-wide">
+            Quick 1-click demo login
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {QUICK_DEMO_ACCOUNTS.map((acct) => (
+              <Button
+                key={acct.label}
+                type="button"
+                variant="secondary"
+                disabled={submitting}
+                onClick={() => void handleQuickLogin(acct.phone, acct.dest)}
+                className="justify-start text-left text-sm min-h-[44px] px-3 py-2"
+              >
+                {acct.label}
+              </Button>
+            ))}
+          </div>
+        </section>
       </main>
     </div>
   );

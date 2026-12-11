@@ -94,3 +94,21 @@ def mark_paid(
         """,
         (razorpay_payment_id, order_id, checkout_id, artisan_id),
     ).fetchone()
+
+
+def mark_refunded(
+    conn: psycopg.Connection[dict[str, Any]],
+    artisan_id: UUID,
+    order_id: UUID,
+) -> dict[str, Any] | None:
+    """Mark a PAID checkout order as REFUNDED when its linked order is declined."""
+    return conn.execute(
+        """
+        UPDATE checkout_orders
+        SET status = 'REFUNDED',
+            updated_at = now()
+        WHERE order_id = %s AND artisan_id = %s AND status = 'PAID'
+        RETURNING *
+        """,
+        (order_id, artisan_id),
+    ).fetchone()

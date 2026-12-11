@@ -668,3 +668,76 @@ def test_resolve_client_ip_trusted_proxies_and_spoofing() -> None:
         )
         == "10.0.0.5"
     )
+
+
+def test_inquiry_counter_offer_requires_haan_and_enforces_bulk_floor(
+    api_harness: ApiHarness,
+) -> None:
+    artisan, token = seed_artisan_with_session(api_harness.db, phone="+919800004001")
+    headers = {"Authorization": f"Bearer {token}"}
+    pub_piece = _seed_piece(
+        api_harness,
+        artisan["id"],
+        stage="PUBLISHED",
+        title="Bulk Jamdani",
+        cost_floor_inr=Decimal("2000.00"),
+    )
+
+    create_resp = api_harness.client.post(
+        "/api/v1/public/inquiries",
+        json={
+            "piece_id": str(pub_piece["id"]),
+            "buyer_name": "Meera Emporium",
+            "buyer_contact": "+919822223333",
+            "qty": 10,
+            "offered_unit_price_inr": "1200",
+            "requested_days": 10,
+        },
+    )
+    assert create_resp.status_code == 201
+    inquiry_id = create_resp.json()["id"]
+
+    # Cannot send counter-offer before HAAN approval
+    premature = api_harness.client.post(
+        f"/api/v1/inquiries/{inquiry_id}/send-counter-offer",
+        headers=headers,
+    )
+    assert premature.status_code == 409
+
+    # Propose counter-offer -> raises price to bulk floor and creates pending proposal
+    prop_resp = api_harness.client.post(
+        f"/api/v1/inquiries/{inquiry_id}/counter-offer",
+        headers=headers,
+    )
+    assert prop_resp.status_code == 200
+    prop = prop_resp.json()
+    assert prop["kind"] == "counter_offer"
+    assert prop["status"] == "pending"
+    assert Decimal(prop["payload"]["unit_price_inr"]) >= Decimal("1700")
+    assert "price_raised_to_bulk_floor" in prop["payload"]["reasons"]
+
+    # Record HAAN approval on the proposal
+    prop_uuid = UUID(prop["id"])
+    api_harness.db.proposals[prop_uuid]["status"] = "approved"
+    api_harness.db.approvals.append(
+        {
+            "id": uuid4(),
+            "artisan_id": artisan["id"],
+            "proposal_id": prop_uuid,
+            "payload_hash": prop["payload_hash"],
+            "decision": "HAAN",
+            "utterance_native": "haan",
+            "channel": "button",
+            "created_at": datetime.now(UTC),
+        }
+    )
+
+    # Now send-counter-offer succeeds and marks inquiry COUNTER_PROPOSED
+    send_resp = api_harness.client.post(
+        f"/api/v1/inquiries/{inquiry_id}/send-counter-offer",
+        headers=headers,
+    )
+    assert send_resp.status_code == 200
+    sent = send_resp.json()
+    assert sent["status"] == "COUNTER_PROPOSED"
+    assert sent["counter_offer"]["unit_price_inr"] == prop["payload"]["unit_price_inr"]

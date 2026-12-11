@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AdminAccountFooter } from "@/components/admin/AdminAccountFooter";
 import { AdminHealthClient } from "@/components/admin/AdminHealthClient";
 import { AdminNav } from "@/components/admin/AdminNav";
 import { AdminPiecesClient } from "@/components/admin/AdminPiecesClient";
@@ -7,7 +8,7 @@ import { AdminSettingsClient } from "@/components/admin/AdminSettingsClient";
 import { AdminTruthLockClient } from "@/components/admin/AdminTruthLockClient";
 import { AdminWagesClient } from "@/components/admin/AdminWagesClient";
 import { ApprovalsLogClient } from "@/components/admin/ApprovalsLogClient";
-import { setSessionToken } from "@/lib/session";
+import { getSessionToken, setSessionToken } from "@/lib/session";
 
 describe("Admin console", () => {
   beforeEach(() => {
@@ -111,5 +112,43 @@ describe("Admin console", () => {
     render(<ApprovalsLogClient />);
     expect(await screen.findByText("Read out")).toBeTruthy();
     expect(screen.getByText("b83d90ab… matches")).toBeTruthy();
+  });
+
+  it("renders profile link and signs out from admin footer", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/me")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: "art-admin",
+              name_en: "Meera Devi",
+              name_native: "मीरा देवी",
+              phone_masked: "+91 ••••••0001",
+              locale: "hi",
+              village: null,
+              cluster: null,
+              cluster_native: null,
+              craft: null,
+              craft_native: null,
+              bio: null,
+              photo_url: null,
+              onboarded: true,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      return Promise.resolve(new Response(null, { status: 204 }));
+    });
+
+    render(<AdminAccountFooter />);
+    const profileLink = await screen.findByRole("link", { name: /Meera Devi/i });
+    expect(profileLink.getAttribute("href")).toBe("/profile");
+
+    fireEvent.click(screen.getByRole("button", { name: /Sign out/i }));
+    await waitFor(() => {
+      expect(getSessionToken()).toBeNull();
+    });
   });
 });

@@ -586,6 +586,29 @@ class FakeConn:
                 return FakeCursor([row])
             return FakeCursor([])
 
+        if "FROM proposals AS p WHERE p.artisan_id = %s AND p.kind = 'counter_offer'" in normalized:
+            aid, inquiry_id_str = args
+            matches = [
+                p
+                for p in self.db.proposals.values()
+                if p["artisan_id"] == aid
+                and p["kind"] == "counter_offer"
+                and p["status"] == "approved"
+                and str((p.get("payload") or {}).get("inquiry_id") or "") == str(inquiry_id_str)
+                and any(
+                    app["proposal_id"] == p["id"]
+                    and app["artisan_id"] == aid
+                    and app["decision"] == "HAAN"
+                    and app["payload_hash"] == p["payload_hash"]
+                    for app in self.db.approvals
+                )
+            ]
+            matches.sort(
+                key=lambda r: (r.get("decided_at") or r["created_at"], r["created_at"]),
+                reverse=True,
+            )
+            return FakeCursor(matches[:1])
+
         if "FROM proposals AS p WHERE p.artisan_id = %s AND p.kind = 'order_accept'" in normalized:
             aid, order_id_str = args
             matches = [
@@ -732,6 +755,7 @@ class FakeConn:
                     if o["artisan_id"] == aid
                     and o["piece_id"] == pid
                     and o.get("razorpay_order_id") is not None
+                    and o.get("status") != "DECLINED"
                 ),
                 None,
             )
@@ -821,6 +845,24 @@ class FakeConn:
             row["updated_at"] = now
             return FakeCursor([row])
 
+        if normalized.startswith("UPDATE checkout_orders SET status = 'REFUNDED'"):
+            order_id, aid = args
+            match = next(
+                (
+                    c
+                    for c in self.db.checkout_orders.values()
+                    if c.get("order_id") == order_id
+                    and c["artisan_id"] == aid
+                    and c["status"] == "PAID"
+                ),
+                None,
+            )
+            if match is None:
+                return FakeCursor([])
+            match["status"] = "REFUNDED"
+            match["updated_at"] = datetime.now(UTC)
+            return FakeCursor([match])
+
         if "FROM orders WHERE id = %s AND artisan_id = %s" in normalized:
             ord_id, aid = args
             row = self.db.orders.get(ord_id)
@@ -856,6 +898,18 @@ class FakeConn:
                     f"({row['status']} -> {to_status})"
                 )
             row["status"] = to_status
+            row["updated_at"] = datetime.now(UTC)
+            return FakeCursor([row])
+
+        if normalized.startswith("UPDATE orders SET status = 'DECLINED'"):
+            reason, refund_id, refunded_at, ord_id, aid = args
+            row = self.db.orders.get(ord_id)
+            if row is None or row["artisan_id"] != aid or row["status"] != "PENDING":
+                return FakeCursor([])
+            row["status"] = "DECLINED"
+            row["decline_reason"] = reason
+            row["razorpay_refund_id"] = refund_id
+            row["refunded_at"] = refunded_at
             row["updated_at"] = datetime.now(UTC)
             return FakeCursor([row])
 
@@ -946,6 +1000,11 @@ class FakeConn:
             }
             self.db.whatsapp_inbound_messages[message_id] = row
             return FakeCursor([{"message_id": message_id}])
+
+        if normalized.startswith("DELETE FROM whatsapp_inbound_messages"):
+            (message_id,) = args
+            self.db.whatsapp_inbound_messages.pop(message_id, None)
+            return FakeCursor([])
 
         if "FROM whatsapp_proposal_deliveries WHERE artisan_id = %s" in normalized:
             aid, prop_id, p_hash, sent_at = args

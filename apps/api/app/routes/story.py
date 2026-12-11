@@ -82,7 +82,7 @@ def _escape_like(value: str) -> str:
 
 
 def _to_public_piece(row: dict[str, Any]) -> PublicPieceOut:
-    piece = serialize_piece(row)
+    piece = serialize_piece(row, include_pricing_internals=False)
     maker = serialize_public_maker(row)
     return PublicPieceOut(
         **piece.model_dump(),
@@ -228,7 +228,7 @@ def get_public_story(
         )
 
     return PublicStoryResponse(
-        piece=serialize_piece(row),
+        piece=serialize_piece(row, include_pricing_internals=False),
         maker=serialize_public_maker(row),
         provenance=ProvenanceOut(
             record=dict(prov["record"]),

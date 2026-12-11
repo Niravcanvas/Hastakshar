@@ -1,10 +1,11 @@
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 import psycopg
 
-_ORDER_STATUSES = frozenset({"PENDING", "ACCEPTED", "DISPATCHED", "DELIVERED"})
+_ORDER_STATUSES = frozenset({"PENDING", "ACCEPTED", "DISPATCHED", "DELIVERED", "DECLINED"})
 _NEXT_STATUS: dict[str, str] = {
     "PENDING": "ACCEPTED",
     "ACCEPTED": "DISPATCHED",
@@ -68,7 +69,10 @@ def has_paid_checkout(
         """
         SELECT id
         FROM orders
-        WHERE artisan_id = %s AND piece_id = %s AND razorpay_order_id IS NOT NULL
+        WHERE artisan_id = %s
+          AND piece_id = %s
+          AND razorpay_order_id IS NOT NULL
+          AND status <> 'DECLINED'
         LIMIT 1
         """,
         (artisan_id, piece_id),
@@ -158,6 +162,50 @@ def advance(
         RETURNING *
         """,
         (to_status, order_id, artisan_id, current_status),
+    ).fetchone()
+    if updated is None:
+        raise LookupError(f"Order {order_id} not found for artisan")
+    return updated
+
+
+def decline(
+    conn: psycopg.Connection[dict[str, Any]],
+    artisan_id: UUID,
+    order_id: UUID,
+    *,
+    reason: str | None = None,
+    razorpay_refund_id: str | None = None,
+    refunded_at: datetime | None = None,
+) -> dict[str, Any]:
+    """Decline a PENDING order and record any Razorpay refund metadata."""
+    current_row = conn.execute(
+        """
+        SELECT status
+        FROM orders
+        WHERE id = %s AND artisan_id = %s
+        FOR UPDATE
+        """,
+        (order_id, artisan_id),
+    ).fetchone()
+    if current_row is None:
+        raise LookupError(f"Order {order_id} not found for artisan")
+
+    current_status = current_row["status"]
+    if current_status != "PENDING":
+        raise ValueError(f"Cannot decline order in status {current_status!r}")
+
+    updated = conn.execute(
+        """
+        UPDATE orders
+        SET status = 'DECLINED',
+            decline_reason = %s,
+            razorpay_refund_id = %s,
+            refunded_at = %s,
+            updated_at = now()
+        WHERE id = %s AND artisan_id = %s AND status = 'PENDING'
+        RETURNING *
+        """,
+        (reason, razorpay_refund_id, refunded_at, order_id, artisan_id),
     ).fetchone()
     if updated is None:
         raise LookupError(f"Order {order_id} not found for artisan")
