@@ -107,8 +107,8 @@ class MarketBandOut(BaseModel):
     n: int
 
 
-class PieceOut(BaseModel):
-    """Artisan piece representation per API.md."""
+class _PieceBaseOut(BaseModel):
+    """Shared piece fields safe for both artisan and public representations."""
 
     id: str
     stage: str
@@ -120,11 +120,20 @@ class PieceOut(BaseModel):
     story_native: str | None
     story_en: str | None
     craft_terms: list[str]
-    cost_floor_inr: str | None
-    market_band: MarketBandOut | None
     price_inr: str | None
     created_at: str
     updated_at: str
+
+
+class PublicPieceBaseOut(_PieceBaseOut):
+    """Buyer-safe piece representation omitting private cost floor and market band."""
+
+
+class PieceOut(_PieceBaseOut):
+    """Artisan piece representation per API.md."""
+
+    cost_floor_inr: str | None
+    market_band: MarketBandOut | None
 
 
 class PublicMakerOut(BaseModel):
@@ -237,8 +246,7 @@ def _serialize_market_band(raw: Any) -> MarketBandOut | None:
     )
 
 
-def serialize_piece(row: Mapping[str, Any]) -> PieceOut:
-    """Convert a piece DB row into the API.md Piece payload."""
+def _piece_common_fields(row: Mapping[str, Any]) -> dict[str, Any]:
     photos_out = [
         PhotoOut(
             key=str(item["key"]),
@@ -254,23 +262,35 @@ def serialize_piece(row: Mapping[str, Any]) -> PieceOut:
         if isinstance(item, Mapping) and "key" in item and "sha256" in item
     ]
     claims_out = [dict(item) for item in (row.get("claims") or []) if isinstance(item, Mapping)]
+    return {
+        "id": str(row["id"]),
+        "stage": str(row["stage"]),
+        "title": row.get("title"),
+        "attributes": dict(row.get("attributes") or {}),
+        "claims": claims_out,
+        "truth_lock_passed": bool(row.get("truth_lock_passed", False)),
+        "photos": photos_out,
+        "story_native": row.get("story_native"),
+        "story_en": row.get("story_en"),
+        "craft_terms": [str(t) for t in (row.get("craft_terms") or [])],
+        "price_inr": decimal_str(row.get("price_inr")),
+        "created_at": _format_timestamp(row["created_at"]),
+        "updated_at": _format_timestamp(row["updated_at"]),
+    }
+
+
+def serialize_piece(row: Mapping[str, Any]) -> PieceOut:
+    """Convert a piece DB row into the API.md Piece payload."""
     return PieceOut(
-        id=str(row["id"]),
-        stage=str(row["stage"]),
-        title=row.get("title"),
-        attributes=dict(row.get("attributes") or {}),
-        claims=claims_out,
-        truth_lock_passed=bool(row.get("truth_lock_passed", False)),
-        photos=photos_out,
-        story_native=row.get("story_native"),
-        story_en=row.get("story_en"),
-        craft_terms=[str(t) for t in (row.get("craft_terms") or [])],
+        **_piece_common_fields(row),
         cost_floor_inr=decimal_str(row.get("cost_floor_inr")),
         market_band=_serialize_market_band(row.get("market_band")),
-        price_inr=decimal_str(row.get("price_inr")),
-        created_at=_format_timestamp(row["created_at"]),
-        updated_at=_format_timestamp(row["updated_at"]),
     )
+
+
+def serialize_public_piece(row: Mapping[str, Any]) -> PublicPieceBaseOut:
+    """Convert a piece DB row into a buyer-safe Piece payload without private pricing."""
+    return PublicPieceBaseOut(**_piece_common_fields(row))
 
 
 def serialize_public_maker(row: Mapping[str, Any]) -> PublicMakerOut:

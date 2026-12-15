@@ -9,22 +9,22 @@ from pydantic import BaseModel
 
 from app.deps import (
     ConnDep,
-    PieceOut,
     PublicMakerOut,
+    PublicPieceBaseOut,
     SettingsDep,
     api_error,
     decode_cursor,
     encode_cursor,
     load_provenance_public_key,
-    serialize_piece,
     serialize_public_maker,
+    serialize_public_piece,
 )
 from app.domain import provenance as provenance_domain
 
 router = APIRouter(prefix="/api/v1/public", tags=["public"])
 
 
-class PublicPieceOut(PieceOut):
+class PublicPieceOut(PublicPieceBaseOut):
     """Published piece joined with buyer-safe maker and cluster fields."""
 
     maker: PublicMakerOut
@@ -50,7 +50,7 @@ class ProvenanceOut(BaseModel):
 class PublicStoryResponse(BaseModel):
     """Public story card payload for GET /public/story/{id}."""
 
-    piece: PieceOut
+    piece: PublicPieceBaseOut
     maker: PublicMakerOut
     provenance: ProvenanceOut
 
@@ -82,7 +82,7 @@ def _escape_like(value: str) -> str:
 
 
 def _to_public_piece(row: dict[str, Any]) -> PublicPieceOut:
-    piece = serialize_piece(row)
+    piece = serialize_public_piece(row)
     maker = serialize_public_maker(row)
     return PublicPieceOut(
         **piece.model_dump(),
@@ -228,7 +228,7 @@ def get_public_story(
         )
 
     return PublicStoryResponse(
-        piece=serialize_piece(row),
+        piece=serialize_public_piece(row),
         maker=serialize_public_maker(row),
         provenance=ProvenanceOut(
             record=dict(prov["record"]),

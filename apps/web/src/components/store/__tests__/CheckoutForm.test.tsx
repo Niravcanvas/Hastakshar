@@ -14,8 +14,6 @@ const TEST_PIECE: PublicPiece = {
   story_native: null,
   story_en: "Handwoven silk",
   craft_terms: [],
-  cost_floor_inr: "2000",
-  market_band: null,
   price_inr: "3200",
   created_at: null,
   updated_at: null,
