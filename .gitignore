@@ -18,3 +18,4 @@ keys/
 
 # Local agent skills
 skills/
+!.env.production.example
