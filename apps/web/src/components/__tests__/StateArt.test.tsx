@@ -40,8 +40,6 @@ const SAMPLE_PUBLIC_PIECE: PublicPiece = {
   story_native: null,
   story_en: null,
   craft_terms: [],
-  cost_floor_inr: null,
-  market_band: null,
   price_inr: "1500",
   created_at: null,
   updated_at: null,

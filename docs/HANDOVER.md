@@ -38,10 +38,8 @@ None of these has been tried against the live service: Gemini, Razorpay, Twilio,
 
 ## Fix before deploying
 
-1. **Upgrade Next.js.** 16.2.6 has critical advisories (`npm audit` in `apps/web`).
-2. **Hide the cost floor from buyers.** The public piece and story responses include `cost_floor_inr` and the market band (`serialize_piece` in `apps/api/app/deps.py`).
-3. **Refunds do not exist.** A paid order the maker declines has to be refunded by hand.
-4. **A failed WhatsApp turn is dropped**, not retried. Details in [WHATSAPP.md](WHATSAPP.md).
+1. **Refunds do not exist.** A paid order the maker declines has to be refunded by hand.
+2. **A failed WhatsApp turn is dropped**, not retried. Details in [WHATSAPP.md](WHATSAPP.md).
 
 ## Still to do
 

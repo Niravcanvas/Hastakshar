@@ -203,7 +203,10 @@ export const PublicMakerSchema = z.object({
 });
 export type PublicMaker = z.infer<typeof PublicMakerSchema>;
 
-export const PublicPieceSchema = PieceSchema.extend({
+export const PublicPieceSchema = PieceSchema.omit({
+  cost_floor_inr: true,
+  market_band: true,
+}).extend({
   maker: PublicMakerSchema.nullable().optional(),
   maker_name: z.string().nullable().optional(),
   cluster: z.string().nullable().optional(),
