@@ -10,9 +10,12 @@ from typing import Any
 import httpx
 
 from app.config import Settings
-from app.services._http import DEFAULT_TIMEOUT_SECONDS, post_with_retries
+from app.services._http import post_with_retries
 from app.services.errors import SpeechUnavailable
 from app.services.speech.base import Audio, Transcript
+
+# Photo and long prompts routinely take longer than the shared 8 s default.
+GEMINI_TIMEOUT_SECONDS = 30.0
 
 GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 GEMINI_PROVIDER_NAME = "gemini"
@@ -229,7 +232,7 @@ class GeminiSTT:
         self._stt_model = settings.gemini_stt_model
         self._llm_model = settings.gemini_model
         self._client = client
-        self._timeout = DEFAULT_TIMEOUT_SECONDS
+        self._timeout = GEMINI_TIMEOUT_SECONDS
 
     @property
     def is_configured(self) -> bool:
@@ -306,7 +309,7 @@ class GeminiTTS:
         self._tts_model = settings.gemini_tts_model
         self._voice = settings.gemini_tts_voice
         self._client = client
-        self._timeout = DEFAULT_TIMEOUT_SECONDS
+        self._timeout = GEMINI_TIMEOUT_SECONDS
 
     @property
     def is_configured(self) -> bool:

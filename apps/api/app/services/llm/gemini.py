@@ -7,8 +7,11 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from app.config import Settings
-from app.services._http import DEFAULT_TIMEOUT_SECONDS, post_with_retries
+from app.services._http import post_with_retries
 from app.services.errors import LLMInvalidOutput, LLMUnavailable
+
+# Photo and long prompts routinely take longer than the shared 8 s default.
+GEMINI_TIMEOUT_SECONDS = 30.0
 
 GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 # Thinking tokens count against max_output_tokens, so callers' reply budgets need headroom.
@@ -92,7 +95,7 @@ class GeminiLLM:
         self._api_key = settings.gemini_api_key.strip()
         self._model = settings.gemini_model
         self._client = client
-        self._timeout = DEFAULT_TIMEOUT_SECONDS
+        self._timeout = GEMINI_TIMEOUT_SECONDS
 
     @property
     def is_configured(self) -> bool:
